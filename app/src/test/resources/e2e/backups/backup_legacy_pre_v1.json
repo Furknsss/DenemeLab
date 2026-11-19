@@ -1,0 +1,78 @@
+{
+  "exportedAt": 1768000000000,
+  "exams": [
+    {
+      "id": 101,
+      "name": "Eski Toplam TYT Denemesi",
+      "category": "Genel",
+      "examType": "TYT",
+      "subject": "",
+      "correct": 84,
+      "wrong": 16,
+      "blank": 20,
+      "createdAt": 1767225600000,
+      "track": "",
+      "parts": [],
+      "publisher": "Özdebir",
+      "examDate": 1767225600000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "topicIssues": [],
+      "topicOutcomes": []
+    },
+    {
+      "id": 102,
+      "name": "Eski 4-Grup TYT Denemesi",
+      "category": "Genel",
+      "examType": "TYT",
+      "subject": "",
+      "correct": 92,
+      "wrong": 12,
+      "blank": 16,
+      "createdAt": 1767830400000,
+      "track": "",
+      "parts": [
+        {"key": "tyt_turkce", "title": "Türkçe", "questions": 40, "correct": 33, "wrong": 4},
+        {"key": "tyt_sosyal", "title": "Sosyal Bilimler", "questions": 20, "correct": 15, "wrong": 2},
+        {"key": "tyt_matematik", "title": "Temel Matematik", "questions": 40, "correct": 29, "wrong": 4},
+        {"key": "tyt_fen", "title": "Fen Bilimleri", "questions": 20, "correct": 15, "wrong": 2}
+      ],
+      "publisher": "3D Yayınları",
+      "examDate": 1767830400000,
+      "mood": "İyi",
+      "source": "Manuel",
+      "topicIssues": [],
+      "topicOutcomes": []
+    }
+  ],
+  "questions": [
+    {
+      "id": 201,
+      "title": "Mutlak değer eşitsizlik sorusu",
+      "subject": "Matematik",
+      "topic": "Mutlak değer",
+      "source": "3D TYT",
+      "outcome": "Yanlış",
+      "correctStreak": 1,
+      "createdAt": 1767834000000
+    }
+  ],
+  "focusCompletions": [],
+  "target": {
+    "university": "İSTANBUL TEKNİK ÜNİVERSİTESİ",
+    "department": "Bilgisayar Mühendisliği (İngilizce)",
+    "targetRank": "1500",
+    "schoolGrade": "92.5",
+    "programCode": 105510597,
+    "universityType": "Devlet",
+    "language": "İngilizce",
+    "scholarship": "Ücretsiz",
+    "scoreType": "SAY"
+  },
+  "profile": {
+    "firstName": "Deniz",
+    "surname": "Kaya",
+    "grade": "12. Sınıf",
+    "pictureUri": ""
+  }
+}

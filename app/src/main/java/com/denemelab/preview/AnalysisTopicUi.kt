@@ -1,27 +1,49 @@
 package com.denemelab.preview
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -34,59 +56,84 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
-private val InkV3 = Color(0xFF141820)
-private val MutedV3 = Color(0xFF77818F)
-private val BorderV3 = Color(0xFFE8ECF2)
-private val PanelV3 = Color(0xFFF7F9FC)
-private val BlueV3 = Color(0xFF3479DC)
-private val BlueTintV3 = Color(0xFFEAF2FF)
-private val GreenV3 = Color(0xFF16866A)
-private val GreenTintV3 = Color(0xFFEAF8F1)
-private val AmberV3 = Color(0xFFD99324)
-private val RedV3 = Color(0xFFD45460)
-private val WhiteV3 = Color.White
+private val TopicChartRamp = DlColors.ChartRamp + listOf(Color(0xFFD8D8D8))
 
 /**
- * A compact, genuinely data-driven analysis workspace. No invented
- * strong topics, no "100% predicted YKS gain": all scenario outcomes
- * are explicitly hypothetical conversions of recorded wrong/blank topics.
+ * Monochrome data-driven topic analytics workspace.
+ * Focuses cleanly on:
+ * 1. Konu Bazlı Net Simülatörü (interactive scenario slider where BOTH total projected net AND per-subject progress bars react dynamically to recoveryRate — A8 fix)
+ * 2. Kronik Açık Haritası (topic loss cards with referenceLossPerExam, wrong/blank breakdown, and "Kumbaraya Ekle" action without duplicating FocusJournal checklist — A14 fix)
+ * 3. Doğrulanmış Güçlü Konuların (verified strengths from explicit topic outcomes)
+ * 4. Kayıp Nedenleri Dağılımı (monochrome donut chart & legend showing all active reasons and animating sweep progress 0f..1f — A7 fix)
  */
 @Composable
 fun TopicOpportunityWorkspace(
     exams: List<ExamRecord>,
     scope: AnalysisScope,
     reduceMotion: Boolean,
-    onAddExam: () -> Unit
+    onAddExam: () -> Unit,
+    onAddTopicToQuestionBank: ((TopicRiskV3) -> Unit)? = null
 ) {
-    // Recompute when the SnapshotStateList changes: identity-only memoization
-    // would otherwise keep analytics stale after a newly saved exam.
-    val data = TopicAnalyticsV3.analyze(exams, scope)
+    val examListSnapshot = exams.toList()
+    val data = remember(examListSnapshot, scope) {
+        TopicAnalyticsV3.analyze(examListSnapshot, scope)
+    }
     var gainPercent by remember(scope) { mutableFloatStateOf(50f) }
+    val selectedPercent = gainPercent.roundToInt()
+    val scenarioTotalGain = remember(data, selectedPercent) {
+        data.scenarioGain(selectedPercent)
+    }
+    val scenarioBySubject = remember(data, selectedPercent) {
+        data.scenarioBySubject(selectedPercent).toMap()
+    }
     var selectedLesson by remember(scope) { mutableStateOf("Tümü") }
-    var expandedId by remember(scope) { mutableStateOf<String?>(null) }
-    val shown = data.risks.filter {
-        selectedLesson == "Tümü" || it.lessonName == selectedLesson
+    val shown = remember(data.risks, selectedLesson) {
+        data.risks.filter { selectedLesson == "Tümü" || it.lessonName == selectedLesson }
     }
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
         Column {
-            Text("Konu bazlı net simülatörü", color = InkV3, fontSize = 21.sp,
-                fontWeight = FontWeight.Bold)
+            Text(
+                text = "Konu bazlı net simülatörü",
+                color = DlColors.Ink,
+                fontSize = 21.sp,
+                fontWeight = FontWeight.Bold
+            )
             Spacer(Modifier.height(5.dp))
-            Text("Hangi konuyu toparlarsan ne kadar net alanı açılabilir?",
-                color = MutedV3, fontSize = 12.sp, lineHeight = 18.sp)
+            Text(
+                text = "Hangi konuyu toparlarsan ne kadar net alanı açılabilir?",
+                color = DlColors.Muted,
+                fontSize = 12.sp,
+                lineHeight = 18.sp
+            )
         }
+
         if (data.cohortCount == 0 || data.taggedExamCount == 0) {
             V3Card {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = AmberV3)
+                    Icon(
+                        imageVector = Icons.Rounded.WarningAmber,
+                        contentDescription = null,
+                        tint = DlColors.Ink
+                    )
                     Spacer(Modifier.width(11.dp))
                     Column(Modifier.weight(1f)) {
-                        Text("Konu verisi bekleniyor", color = InkV3,
-                            fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = "Konu verisi bekleniyor",
+                            color = DlColors.Ink,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                         Spacer(Modifier.height(5.dp))
-                        Text("Deneme eklerken yanlış/boş konularını detaylandır. Karne OCR'dan okunan konu kayıtları da kullanılabilir.",
-                            color = MutedV3, fontSize = 11.sp, lineHeight = 16.sp)
+                        Text(
+                            text = "Deneme eklerken yanlış/boş konularını detaylandır. Karne OCR'dan okunan konu kayıtları da kullanılabilir.",
+                            color = DlColors.Muted,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp
+                        )
                     }
                 }
                 Spacer(Modifier.height(15.dp))
@@ -98,18 +145,29 @@ fun TopicOpportunityWorkspace(
         V3Card {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("SENARYO • SON ${data.cohortCount} DENEME", color = BlueV3,
-                        fontSize = 10.sp, letterSpacing = 0.8.sp,
-                        fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "SENARYO • SON ${data.cohortCount} DENEME",
+                        color = DlColors.Muted,
+                        fontSize = 10.sp,
+                        letterSpacing = 0.8.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                     Spacer(Modifier.height(10.dp))
-                    Text("Kayıpların ne kadarı kapanırsa?", color = MutedV3,
-                        fontSize = 12.sp)
+                    Text(
+                        text = "Kayıpların ne kadarı kapanırsa?",
+                        color = DlColors.Body,
+                        fontSize = 12.sp
+                    )
                     Spacer(Modifier.height(4.dp))
-                    Text("%${gainPercent.roundToInt()}", color = InkV3,
-                        fontSize = 31.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "%$selectedPercent",
+                        color = DlColors.Ink,
+                        fontSize = 31.sp,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
                 GainRingV3(
-                    gain = data.scenarioGain(gainPercent.roundToInt()),
+                    gain = scenarioTotalGain,
                     maximum = data.theoreticalTaggedGain,
                     fraction = gainPercent / 100f,
                     reduceMotion = reduceMotion
@@ -121,238 +179,476 @@ fun TopicOpportunityWorkspace(
                 valueRange = 0f..100f,
                 steps = 3,
                 colors = SliderDefaults.colors(
-                    thumbColor = BlueV3, activeTrackColor = BlueV3,
-                    inactiveTrackColor = BlueTintV3
+                    thumbColor = DlColors.Ink,
+                    activeTrackColor = DlColors.Ink,
+                    inactiveTrackColor = DlColors.Track
                 )
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("%0", fontSize = 10.sp, color = MutedV3)
-                Text("%25", fontSize = 10.sp, color = MutedV3)
-                Text("%50", fontSize = 10.sp, color = MutedV3)
-                Text("%75", fontSize = 10.sp, color = MutedV3)
-                Text("%100", fontSize = 10.sp, color = MutedV3)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                listOf(0, 25, 50, 75, 100).forEach { stepPct ->
+                    Text(
+                        text = "%$stepPct",
+                        fontSize = 10.sp,
+                        fontWeight = if (selectedPercent == stepPct) FontWeight.Bold else FontWeight.Normal,
+                        color = if (selectedPercent == stepPct) DlColors.Ink else DlColors.Muted
+                    )
+                }
             }
             Spacer(Modifier.height(12.dp))
-            Surface(color = BlueTintV3, shape = RoundedCornerShape(15.dp)) {
-                Column(Modifier.fillMaxWidth().padding(13.dp)) {
+            Surface(
+                color = DlColors.Subtle,
+                shape = RoundedCornerShape(15.dp),
+                border = BorderStroke(1.dp, DlColors.Border)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(13.dp)
+                ) {
                     Text(
-                        "Varsayımsal artış: +${LocalData.net(data.scenarioGain(gainPercent.roundToInt()))} net",
-                        color = BlueV3, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        text = "Varsayımsal artış: +${LocalData.net(scenarioTotalGain)} net",
+                        color = DlColors.Ink,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (data.referenceNet != null) {
+                        Spacer(Modifier.height(3.dp))
+                        val projectedTotal = (data.referenceNet + scenarioTotalGain)
+                            .coerceAtMost(data.examLimit.toDouble().coerceAtLeast(data.referenceNet))
+                        Text(
+                            text = "Referans ortalama ${LocalData.net(data.referenceNet)} net → Senaryo karşılığı ${LocalData.net(projectedTotal)} net",
+                            color = DlColors.InkSoft,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                     Spacer(Modifier.height(5.dp))
-                    Text("Önceki ${data.cohortCount} denemede kaydedilen konu yanlış ve boşlarının ortalaması esas alındı. Garanti veya puan tahmini değildir.",
-                        color = InkV3, fontSize = 11.sp, lineHeight = 16.sp)
+                    Text(
+                        text = "Önceki ${data.cohortCount} denemede kaydedilen konu yanlış ve boşlarının ortalaması esas alındı. Garanti veya puan tahmini değildir.",
+                        color = DlColors.Body,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp
+                    )
                 }
             }
             Spacer(Modifier.height(11.dp))
-            Text("Konu etiketli ${data.taggedExamCount}/${data.cohortCount} deneme • Eksik etiketler için kazanç uydurulmadı.",
-                color = MutedV3, fontSize = 10.sp, lineHeight = 15.sp)
+            Text(
+                text = "Konu etiketli ${data.taggedExamCount}/${data.cohortCount} deneme • Eksik etiketler için kazanç uydurulmadı.",
+                color = DlColors.Muted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp
+            )
         }
 
         if (data.subjects.isNotEmpty()) {
             V3Card {
-                Text("Ders ders açılabilecek net alanı", color = InkV3,
-                    fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    text = "Ders ders açılabilecek net alanı",
+                    color = DlColors.Ink,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
                 Spacer(Modifier.height(5.dp))
-                Text("Seçtiğin senaryoya göre; en fazla kayıp bıraktığın konuyla birlikte",
-                    color = MutedV3, fontSize = 11.sp, lineHeight = 16.sp)
+                Text(
+                    text = "Seçtiğin %$selectedPercent kurtarma senaryosuna göre ders bazlı potansiyel ve toplam kayıp tavanı",
+                    color = DlColors.Muted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
                 Spacer(Modifier.height(15.dp))
                 val highest = data.subjects.maxOf { it.theoreticalRoomPerExam }.coerceAtLeast(0.001)
                 data.subjects.forEachIndexed { index, subject ->
+                    val scenarioPart = scenarioBySubject[subject.name] ?: 0.0
+                    val maxRoomFraction = (subject.theoreticalRoomPerExam / highest).toFloat().coerceIn(0f, 1f)
+                    val activeFraction = (scenarioPart / highest).toFloat().coerceIn(0f, 1f)
+                    val animatedActive by animateFloatAsState(
+                        targetValue = activeFraction,
+                        animationSpec = tween(if (reduceMotion) 0 else 280),
+                        label = "ScenarioSubjectBar_${subject.name}"
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(subject.name, fontSize = 13.sp, color = InkV3,
-                                fontWeight = FontWeight.SemiBold)
-                            Text("Öncelik: ${subject.focusTopic}", fontSize = 10.sp,
-                                color = MutedV3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = subject.name,
+                                fontSize = 13.sp,
+                                color = DlColors.Ink,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "Öncelik: ${subject.focusTopic} · Tavan +${LocalData.net(subject.theoreticalRoomPerExam)} net",
+                                fontSize = 10.sp,
+                                color = DlColors.Muted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        val scenarioPart = data.scenarioBySubject(gainPercent.roundToInt())
-                        .firstOrNull { it.first == subject.name }?.second ?: 0.0
-                    Text("+${LocalData.net(scenarioPart)}",
-                            color = BlueV3, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(
+                            text = "+${LocalData.net(scenarioPart)}",
+                            color = DlColors.Ink,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
+                        )
                     }
                     Spacer(Modifier.height(6.dp))
-                    LinearProgressIndicator(
-                        progress = { (subject.theoreticalRoomPerExam / highest).toFloat().coerceIn(0f,1f) },
-                        modifier = Modifier.fillMaxWidth().height(7.dp),
-                        color = BlueV3, trackColor = BlueTintV3,
-                        strokeCap = StrokeCap.Round
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(8.dp)
+                            .clip(CircleShape)
+                            .background(DlColors.Subtle)
+                    ) {
+                        // Subtle ghost bar showing 100% theoretical ceiling for this subject
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(maxRoomFraction)
+                                .height(8.dp)
+                                .clip(CircleShape)
+                                .background(DlColors.Track)
+                        )
+                        // Active bar reacting dynamically to the scenario slider (A8 fix)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(animatedActive)
+                                .height(8.dp)
+                                .clip(CircleShape)
+                                .background(DlColors.Ink)
+                        )
+                    }
                     if (index != data.subjects.lastIndex) Spacer(Modifier.height(15.dp))
                 }
             }
         }
 
         Column {
-            Text("Kronik açık radarım", fontSize = 20.sp,
-                color = InkV3, fontWeight = FontWeight.Bold)
+            Text(
+                text = "Kronik açık haritası",
+                fontSize = 20.sp,
+                color = DlColors.Ink,
+                fontWeight = FontWeight.Bold
+            )
             Spacer(Modifier.height(5.dp))
-            Text("Üst üste tekrarlanan konu hataları ve nedenleri. Her sayının arkasında gerçek deneme var.",
-                color = MutedV3, fontSize = 11.sp, lineHeight = 16.sp)
+            Text(
+                text = "Etiketlenen konu hatalarının deneme başına net kaybı ve tekrar sıklığı.",
+                color = DlColors.Muted,
+                fontSize = 11.sp,
+                lineHeight = 16.sp
+            )
             Spacer(Modifier.height(12.dp))
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
                 (listOf("Tümü") + data.subjects.map { it.name }.distinct()).forEach { label ->
-                    Surface(onClick = { selectedLesson = label; expandedId = null },
-                        shape = CircleShape,
-                        color = if (selectedLesson == label) InkV3 else PanelV3) {
-                        Text(label, Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
-                            fontSize = 11.sp,
-                            color = if (selectedLesson == label) WhiteV3 else InkV3,
-                            fontWeight = FontWeight.Medium)
-                    }
+                    DlPill(
+                        label = label,
+                        selected = selectedLesson == label,
+                        onClick = { selectedLesson = label }
+                    )
                 }
             }
         }
 
         if (shown.isEmpty()) {
             V3Card {
-                Text("Bu derste etiketlenmiş konu açığı bulunmuyor.",
-                    color = InkV3, fontSize = 13.sp)
-                Text("Bu, konunun tamamen öğrenildiğini kanıtlamaz.",
-                    color = MutedV3, fontSize = 11.sp)
-            }
-        } else shown.take(9).forEachIndexed { index, risk ->
-            V3Card {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(shape = RoundedCornerShape(12.dp),
-                        color = if (risk.seenInExams >= 3) Color(0xFFFFF0EB) else BlueTintV3) {
-                        Text("${index+1}", Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
-                            color = if (risk.seenInExams >= 3) RedV3 else BlueV3,
-                            fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                    }
-                    Spacer(Modifier.width(11.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(risk.topic, color = InkV3, fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Spacer(Modifier.height(3.dp))
-                        Text(risk.lessonName, color = MutedV3, fontSize = 11.sp)
-                    }
-                    Text("+${LocalData.net(risk.referenceLossPerExam)}",
-                        color = BlueV3, fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                }
-                Spacer(Modifier.height(13.dp))
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    MiniLabelV3(
-                        "${risk.seenInExams}/${risk.taggedExamCount} etiketli sınav",
-                        if (risk.seenInExams >= 3) RedV3 else BlueV3)
-                    if (risk.consecutiveTaggedExams >= 2)
-                        MiniLabelV3("${risk.consecutiveTaggedExams} kez üst üste", AmberV3)
-                }
-                Spacer(Modifier.height(8.dp))
-                Text("${risk.wrong} yanlış · ${risk.blank} boş · Son ${risk.recentExamCount} sınav",
-                    color = InkV3, fontSize = 12.sp)
+                Text(
+                    text = "Bu derste etiketlenmiş konu açığı bulunmuyor.",
+                    color = DlColors.Ink,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
                 Spacer(Modifier.height(4.dp))
-                Text("Baskın neden: ${risk.commonReason}",
-                    color = MutedV3, fontSize = 11.sp)
-                Spacer(Modifier.height(12.dp))
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    color = PanelV3, shape = RoundedCornerShape(13.dp),
-                    onClick = { expandedId = if (expandedId == risk.id) null else risk.id }
-                ) {
-                    Row(Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text("Nasıl kapatırım?", color = BlueV3,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 12.sp, modifier = Modifier.weight(1f))
-                        Icon(if (expandedId == risk.id) Icons.Rounded.KeyboardArrowUp
-                            else Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = null, tint = BlueV3)
+                Text(
+                    text = "Bu, konunun tamamen öğrenildiğini kanıtlamaz.",
+                    color = DlColors.Muted,
+                    fontSize = 11.sp
+                )
+            }
+        } else {
+            shown.take(9).forEachIndexed { index, risk ->
+                val isHighFrequency = risk.seenInExams >= 3 || risk.consecutiveTaggedExams >= 2
+                V3Card {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isHighFrequency) DlColors.Ink else DlColors.Subtle,
+                            border = if (isHighFrequency) null else BorderStroke(1.dp, DlColors.Border)
+                        ) {
+                            Text(
+                                text = "${index + 1}",
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+                                color = if (isHighFrequency) Color.White else DlColors.Ink,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp
+                            )
+                        }
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = risk.topic,
+                                color = DlColors.Ink,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = risk.lessonName,
+                                color = DlColors.Muted,
+                                fontSize = 11.sp
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "-${LocalData.net(risk.referenceLossPerExam)} net",
+                                color = DlColors.Ink,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "sınav başı kayıp",
+                                color = DlColors.Muted,
+                                fontSize = 10.sp
+                            )
+                        }
                     }
-                }
-                AnimatedVisibility(visible = expandedId == risk.id) {
-                    Column(Modifier.padding(start = 8.dp, top = 13.dp, end = 8.dp)) {
-                        FocusJournal.plan(risk.commonReason).forEachIndexed { step, message ->
-                            Row(Modifier.padding(bottom = 9.dp), verticalAlignment = Alignment.Top) {
-                                Text("${step+1}.", color = BlueV3, fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.width(8.dp))
-                                Text(message, color = InkV3, fontSize = 12.sp, lineHeight = 17.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
+                        DlBadge(
+                            text = "${risk.seenInExams}/${risk.taggedExamCount} etiketli sınav",
+                            containerColor = if (risk.seenInExams >= 3) DlColors.Ink else DlColors.Subtle,
+                            contentColor = if (risk.seenInExams >= 3) Color.White else DlColors.Ink
+                        )
+                        if (risk.consecutiveTaggedExams >= 2) {
+                            DlBadge(
+                                text = "${risk.consecutiveTaggedExams} kez üst üste",
+                                containerColor = DlColors.WarningTint,
+                                contentColor = DlColors.Warning
+                            )
+                        }
+                        if (risk.commonReason != "Belirtilmedi") {
+                            DlBadge(
+                                text = risk.commonReason,
+                                containerColor = DlColors.Subtle,
+                                contentColor = DlColors.Body
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "${risk.wrong} yanlış · ${risk.blank} boş (Toplam -${LocalData.net(risk.recentLoss)} net)",
+                                color = DlColors.Body,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "Son görülme: ${LocalData.date(risk.lastDate)}",
+                                color = DlColors.Muted,
+                                fontSize = 10.sp
+                            )
+                        }
+                        if (onAddTopicToQuestionBank != null) {
+                            Spacer(Modifier.width(8.dp))
+                            Surface(
+                                onClick = { onAddTopicToQuestionBank(risk) },
+                                shape = RoundedCornerShape(12.dp),
+                                color = DlColors.Subtle,
+                                border = BorderStroke(1.dp, DlColors.Border)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.BookmarkAdd,
+                                        contentDescription = null,
+                                        tint = DlColors.Ink,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "Kumbaraya Ekle",
+                                        color = DlColors.Ink,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
                             }
                         }
-                        Text("Sonraki denemede bu konunun yanlış/boş sayısını yeniden karşılaştır.",
-                            color = MutedV3, fontSize = 10.sp, lineHeight = 15.sp)
                     }
                 }
             }
         }
-        if (shown.size > 9) Text("+${shown.size - 9} ek konu: ders filtresiyle daha fazlasını gör.",
-            fontSize = 11.sp, color = MutedV3)
+        if (shown.size > 9) {
+            Text(
+                text = "+${shown.size - 9} ek konu: ders filtresiyle daha fazlasını gör.",
+                fontSize = 11.sp,
+                color = DlColors.Muted
+            )
+        }
 
         Column {
-            Text("En sağlam konuların", fontSize = 20.sp,
-                color = InkV3, fontWeight = FontWeight.Bold)
+            Text(
+                text = "Doğrulanmış güçlü konuların",
+                fontSize = 20.sp,
+                color = DlColors.Ink,
+                fontWeight = FontWeight.Bold
+            )
             Spacer(Modifier.height(5.dp))
-            Text("Sadece karnede açıkça görülen doğru soru verileriyle belirlenir.",
-                fontSize = 11.sp, color = MutedV3, lineHeight = 16.sp)
+            Text(
+                text = "Sadece karnede veya konu dağılımında açıkça doğrulanan soru verileriyle belirlenir.",
+                fontSize = 11.sp,
+                color = DlColors.Muted,
+                lineHeight = 16.sp
+            )
         }
         V3Card {
             if (data.strengths.isEmpty()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = AmberV3)
+                    Icon(
+                        imageVector = Icons.Rounded.WarningAmber,
+                        contentDescription = null,
+                        tint = DlColors.Ink
+                    )
                     Spacer(Modifier.width(10.dp))
-                    Text("Henüz yeterli konu doğrusu kanıtı yok.",
-                        fontWeight = FontWeight.SemiBold, color = InkV3,
-                        fontSize = 13.sp)
+                    Text(
+                        text = "Henüz doğrulanmış güçlü konu kanıtı yok",
+                        fontWeight = FontWeight.SemiBold,
+                        color = DlColors.Ink,
+                        fontSize = 13.sp
+                    )
                 }
                 Spacer(Modifier.height(7.dp))
-                Text("En az iki ayrı denemede konu bazlı doğru/yanlış dağılımı bulunan belgeleri eklediğinde gerçekten güçlü olduğun konular görünür. Etiketlenmemiş hata, başarı sayılmaz.",
-                    color = MutedV3, fontSize = 11.sp, lineHeight = 16.sp)
-            } else data.strengths.take(6).forEachIndexed { index, strength ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.CheckCircle, contentDescription = "Güçlü konu",
-                        tint = GreenV3, modifier = Modifier.size(21.dp))
-                    Spacer(Modifier.width(11.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(strength.topic, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                            color = InkV3, maxLines = 2)
-                        Text("${strength.lessonName} · ${strength.examsSeen} deneme · ${strength.correct} doğru",
-                            fontSize = 10.sp, color = MutedV3)
+                Text(
+                    text = "En az 2 ayrı denemede toplam 5+ soruluk konu bazlı doğru/yanlış dağılımı (OCR karne okuma veya konu kazanım kayıtları) eklendiğinde %85 ve üzeri isabet sağladığın konular burada listelenir. Etiketlenmemiş hata, başarı sayılmaz.",
+                    color = DlColors.Muted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
+            } else {
+                data.strengths.take(6).forEachIndexed { index, strength ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = "Güçlü konu",
+                            tint = DlColors.Ink,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(11.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = strength.topic,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = DlColors.Ink,
+                                maxLines = 2
+                            )
+                            Text(
+                                text = "${strength.lessonName} · ${strength.examsSeen} deneme · ${strength.correct} D / ${strength.wrong} Y / ${strength.blank} B",
+                                fontSize = 10.sp,
+                                color = DlColors.Muted
+                            )
+                        }
+                        DlBadge(
+                            text = "%${(strength.accuracy * 100).roundToInt()}",
+                            containerColor = DlColors.PositiveTint,
+                            contentColor = DlColors.Positive
+                        )
                     }
-                    Text("%${(strength.accuracy*100).roundToInt()}",
-                        color = GreenV3, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    if (index < minOf(6, data.strengths.size) - 1) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 12.dp),
+                            color = DlColors.Border
+                        )
+                    }
                 }
-                if(index < minOf(6,data.strengths.size)-1)
-                    HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = BorderV3)
             }
         }
 
         Column {
-            Text("Kayıp nedenleri", fontSize = 20.sp,
-                color = InkV3, fontWeight = FontWeight.Bold)
+            Text(
+                text = "Kayıp nedenleri dağılımı",
+                fontSize = 20.sp,
+                color = DlColors.Ink,
+                fontWeight = FontWeight.Bold
+            )
             Spacer(Modifier.height(5.dp))
-            Text("Sadece nedeni belirtilmiş, konuya bağlanmış yanlışlar.",
-                color = MutedV3, fontSize = 11.sp)
+            Text(
+                text = "Sadece nedeni belirtilmiş, konuya bağlanmış yanlışlar.",
+                color = DlColors.Muted,
+                fontSize = 11.sp
+            )
         }
         V3Card {
             if (data.reasons.isEmpty()) {
-                Text("Henüz hata nedeni girilmedi. Bilgi mi, dikkat mi, süre mi? Yanlışları detaylandırınca bu dağılım görünür.",
-                    color = MutedV3, fontSize = 12.sp, lineHeight = 18.sp)
+                Text(
+                    text = "Henüz hata nedeni girilmedi. Bilgi mi, dikkat mi, süre mi? Yanlışları detaylandırınca bu dağılım görünür.",
+                    color = DlColors.Muted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp
+                )
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     ReasonDonutV3(data.reasons, reduceMotion)
                     Spacer(Modifier.width(15.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         val total = data.reasons.sumOf { it.count }.coerceAtLeast(1)
-                        val colors = listOf(BlueV3, RedV3, AmberV3, GreenV3, MutedV3)
-                        data.reasons.take(5).forEachIndexed { index, item ->
+                        // Show ALL active reasons instead of .take(5) (Bug A7 fix)
+                        data.reasons.forEachIndexed { index, item ->
+                            val shade = TopicChartRamp[index % TopicChartRamp.size]
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(8.dp).background(colors[index % colors.size], CircleShape))
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .background(shade, CircleShape)
+                                )
                                 Spacer(Modifier.width(7.dp))
-                                Text(item.reason, modifier = Modifier.weight(1f),
-                                    color = InkV3, fontSize = 11.sp,
-                                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text("%${item.count*100/total}", color = InkV3,
-                                    fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+                                Text(
+                                    text = item.reason,
+                                    modifier = Modifier.weight(1f),
+                                    color = DlColors.Ink,
+                                    fontSize = 11.sp,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${item.count} (%${(item.count * 100.0 / total).roundToInt()})",
+                                    color = DlColors.Ink,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 11.sp
+                                )
                             }
                         }
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                Text("Bu yüzdeler tüm yanlışların değil, nedeni etiketlenmiş yanlışların dağılımıdır.",
-                    color = MutedV3, fontSize = 10.sp, lineHeight = 14.sp)
+                Text(
+                    text = "Bu yüzdeler tüm yanlışların değil, nedeni etiketlenmiş yanlışların dağılımıdır.",
+                    color = DlColors.Muted,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp
+                )
             }
         }
     }
@@ -360,75 +656,149 @@ fun TopicOpportunityWorkspace(
 
 @Composable
 private fun V3Card(content: @Composable ColumnScope.() -> Unit) {
-    Surface(color = WhiteV3, shape = RoundedCornerShape(22.dp),
-        border = BorderStroke(1.dp, BorderV3),
-        modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(17.dp), content = content)
+    Surface(
+        color = DlColors.Surface,
+        shape = RoundedCornerShape(22.dp),
+        border = BorderStroke(1.dp, DlColors.Border),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(17.dp),
+            content = content
+        )
     }
 }
 
-@Composable
-private fun MiniLabelV3(value: String, tint: Color) {
-    Surface(shape = CircleShape, color = tint.copy(alpha = 0.085f)) {
-        Text(value, Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            color = tint, fontWeight = FontWeight.SemiBold, fontSize = 10.sp)
-    }
-}
 @Composable
 private fun V3Action(text: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, color = InkV3, shape = RoundedCornerShape(15.dp),
-        modifier = Modifier.fillMaxWidth()) {
-        Text(text, Modifier.padding(14.dp), color = WhiteV3,
-            textAlign = TextAlign.Center, fontWeight = FontWeight.SemiBold)
+    Surface(
+        onClick = onClick,
+        color = DlColors.Ink,
+        shape = RoundedCornerShape(15.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(14.dp),
+            color = Color.White,
+            textAlign = TextAlign.Center,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp
+        )
     }
 }
 
 @Composable
-private fun GainRingV3(gain: Double, maximum: Double, fraction: Float,
-                       reduceMotion: Boolean) {
-    val pct by animateFloatAsState(fraction.coerceIn(0f,1f),
-        animationSpec = tween(if(reduceMotion) 0 else 540), label = "GainScenarioRing")
+private fun GainRingV3(
+    gain: Double,
+    maximum: Double,
+    fraction: Float,
+    reduceMotion: Boolean
+) {
+    var revealed by remember { mutableStateOf(reduceMotion) }
+    LaunchedEffect(Unit) {
+        revealed = true
+    }
+    val pct by animateFloatAsState(
+        targetValue = if (revealed) fraction.coerceIn(0f, 1f) else 0f,
+        animationSpec = tween(if (reduceMotion) 0 else 540),
+        label = "GainScenarioRing"
+    )
     Box(Modifier.size(132.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize().padding(10.dp).semantics {
-            contentDescription = "Varsayımsal artış ${LocalData.net(gain)} net"
-        }) {
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .padding(10.dp)
+                .semantics {
+                    contentDescription = "Varsayımsal artış ${LocalData.net(gain)} net, tavan ${LocalData.net(maximum)} net"
+                }
+        ) {
             val width = 12.dp.toPx()
-            drawArc(BlueTintV3, -90f, 360f, useCenter = false,
-                style = Stroke(width, cap = StrokeCap.Round))
-            drawArc(BlueV3, -90f, 360f * pct, useCenter = false,
-                style = Stroke(width, cap = StrokeCap.Round))
+            drawArc(
+                color = DlColors.Subtle,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                style = Stroke(width, cap = StrokeCap.Round)
+            )
+            drawArc(
+                color = DlColors.Ink,
+                startAngle = -90f,
+                sweepAngle = 360f * pct,
+                useCenter = false,
+                style = Stroke(width, cap = StrokeCap.Round)
+            )
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("+${LocalData.net(gain)}", color = BlueV3,
-                fontSize = 19.sp, fontWeight = FontWeight.Bold)
+            Text(
+                text = "+${LocalData.net(gain)}",
+                color = DlColors.Ink,
+                fontSize = 19.sp,
+                fontWeight = FontWeight.Bold
+            )
             Spacer(Modifier.height(3.dp))
-            Text("NET SENARYO", color = MutedV3, fontSize = 9.sp)
+            Text(
+                text = "NET SENARYO",
+                color = DlColors.Muted,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.SemiBold
+            )
         }
     }
 }
 
 @Composable
 private fun ReasonDonutV3(items: List<ReasonShareV3>, reduceMotion: Boolean) {
-    val complete by animateFloatAsState(1f,
-        animationSpec = tween(if(reduceMotion) 0 else 750), label = "ReasonDonut")
+    var revealed by remember(items) { mutableStateOf(reduceMotion) }
+    LaunchedEffect(items) {
+        revealed = true
+    }
+    val complete by animateFloatAsState(
+        targetValue = if (revealed) 1f else 0f,
+        animationSpec = tween(if (reduceMotion) 0 else 720),
+        label = "ReasonDonut"
+    )
     val total = items.sumOf { it.count }.coerceAtLeast(1)
-    val colors = listOf(BlueV3, RedV3, AmberV3, GreenV3, MutedV3)
     Box(Modifier.size(116.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize().padding(8.dp).semantics {
-            contentDescription = "Hata nedenlerine göre ${items.size} kategori"
-        }) {
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .padding(8.dp)
+                .semantics {
+                    contentDescription = "Hata nedenlerine göre ${items.size} kategori, toplam $total etiketli yanlış"
+                }
+        ) {
             val stroke = 13.dp.toPx()
             var start = -90f
             items.forEachIndexed { index, item ->
                 val sweep = 360f * item.count / total * complete
-                drawArc(colors[index % colors.size], start, sweep, useCenter = false,
-                    style = Stroke(stroke, cap = StrokeCap.Butt))
+                val shade = TopicChartRamp[index % TopicChartRamp.size]
+                if (sweep > 0f) {
+                    drawArc(
+                        color = shade,
+                        startAngle = start,
+                        sweepAngle = sweep,
+                        useCenter = false,
+                        style = Stroke(stroke, cap = StrokeCap.Butt)
+                    )
+                }
                 start += sweep
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("$total", color = InkV3, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-            Text("etiketli", color = MutedV3, fontSize = 10.sp)
+            Text(
+                text = "$total",
+                color = DlColors.Ink,
+                fontWeight = FontWeight.Bold,
+                fontSize = 20.sp
+            )
+            Text(
+                text = "etiketli",
+                color = DlColors.Muted,
+                fontSize = 10.sp
+            )
         }
     }
 }

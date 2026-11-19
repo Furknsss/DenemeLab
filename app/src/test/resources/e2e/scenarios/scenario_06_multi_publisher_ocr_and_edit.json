@@ -1,0 +1,22 @@
+{
+  "description": "Multi-publisher OCR import (3D TYT 2-col, Özdebir TYT 4-group 1-col, Bilgi Sarmal AYT SAY 2-col) followed by single-lesson edit on tyt_turkce preserving other lessons' topicOutcomes.",
+  "ocrFixtures": [
+    "ocr/ocr_3d_tyt_10subtest_2col.json",
+    "ocr/ocr_ozdebir_tyt_4group_1col.json",
+    "ocr/ocr_bilgisarmal_ayt_say_2col.json"
+  ],
+  "singleLessonEditMutation": {
+    "targetFixture": "ocr/ocr_3d_tyt_10subtest_2col.json",
+    "editedLessonKey": "tyt_turkce",
+    "newCorrect": 36,
+    "newWrong": 2,
+    "expectedPreservedLessonKeys": [
+      "tyt_mat",
+      "tyt_geo",
+      "tyt_fizik"
+    ],
+    "expectedInvalidatedLessonKeys": [
+      "tyt_turkce"
+    ]
+  }
+}

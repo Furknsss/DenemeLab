@@ -1,0 +1,42 @@
+{
+  "description": "345 Yayınları YDT (80q) 1-column report sheet.",
+  "publisher": "345 Yayınları",
+  "examType": "YDT",
+  "track": "",
+  "layout": "1col",
+  "imageWidth": 1000,
+  "rawText": "345 YAYINLARI YDT TG-2 İNGİLİZCE SONUÇ BELGESİ\nYabancı Dil (YDT) 80 71 6\nToplam 80 71 6",
+  "words": [
+    {"value": "345", "centerX": 110, "centerY": 60},
+    {"value": "YAYINLARI", "centerX": 240, "centerY": 60},
+    {"value": "YDT", "centerX": 360, "centerY": 60},
+    {"value": "TG-2", "centerX": 440, "centerY": 60},
+    {"value": "İNGİLİZCE", "centerX": 570, "centerY": 60},
+
+    {"value": "Yabancı", "centerX": 130, "centerY": 180},
+    {"value": "Dil", "centerX": 225, "centerY": 180},
+    {"value": "(YDT)", "centerX": 300, "centerY": 180},
+    {"value": "80", "centerX": 540, "centerY": 180},
+    {"value": "71", "centerX": 680, "centerY": 180},
+    {"value": "6", "centerX": 820, "centerY": 180},
+
+    {"value": "Toplam", "centerX": 140, "centerY": 260},
+    {"value": "80", "centerX": 540, "centerY": 260},
+    {"value": "71", "centerX": 680, "centerY": 260},
+    {"value": "6", "centerX": 820, "centerY": 260}
+  ],
+  "expected": {
+    "examType": "YDT",
+    "track": "",
+    "publisher": "345 Yayınları",
+    "subtestCount": 1,
+    "totalQuestions": 80,
+    "totalCorrect": 71,
+    "totalWrong": 6,
+    "totalBlank": 3,
+    "totalNet": 69.5,
+    "counts": {
+      "ydt_dil": [71, 6]
+    }
+  }
+}

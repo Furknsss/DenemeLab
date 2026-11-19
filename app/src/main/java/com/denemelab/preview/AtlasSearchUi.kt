@@ -34,11 +34,11 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
 import java.util.Locale
 
-private val Black = androidx.compose.ui.graphics.Color(0xFF111111)
-private val Neutral = androidx.compose.ui.graphics.Color(0xFF666666)
-private val Border = androidx.compose.ui.graphics.Color(0xFFEAEAEA)
-private val Cloud = androidx.compose.ui.graphics.Color(0xFFF5F5F5)
-private val Paper = androidx.compose.ui.graphics.Color.White
+private val Black = DlColors.Ink
+private val Neutral = DlColors.Muted
+private val Border = DlColors.Border
+private val Cloud = DlColors.Subtle
+private val Paper = DlColors.Surface
 
 @Composable
 fun AtlasSearchDialog(

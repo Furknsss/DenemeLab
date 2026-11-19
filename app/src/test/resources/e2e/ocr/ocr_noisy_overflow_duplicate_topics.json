@@ -1,0 +1,157 @@
+{
+  "description": "Corner-case noisy OCR fixture with duplicate normalized topics (Üslü Sayılar / uslu sayilar), overflowing wrong/blank topic rows exceeding lesson totals, Seçmeli Felsefe row, and noise lines.",
+  "publisher": "3D Yayınları",
+  "examType": "TYT",
+  "track": "",
+  "layout": "2col",
+  "imageWidth": 1200,
+  "rawText": "=== SAYFA 1 ===\nÖğrenci No: 20261234\n3D YAYINLARI TYT TG-7 SONUÇ BELGESİ\nTYT Toplam 120 96 12\nTürkçe 40 35 3\nTarih 1 5 4 1\nCoğrafya 1 5 4 0\nFelsefe 5 4 1\nFelsefe Seçmeli 5 3 2\nDin Kül ve Ahl Bil 5 5 0\nMatematik 1 30 23 3\nGeometri 10 7 1\nFizik 7 6 1\nKimya 7 4 1\nBiyoloji 6 4 1\nMatematik 1\nÜslü Sayılar 3 2 1 67\nuslu sayilar 3 2 1 67\nProblemler 10 8 2 80\nFizik\nOptik 2 0 2 0\nDalgalar 2 0 1 0\nFelsefe Seçmeli\nMantık 2 1 1 50",
+  "words": [
+    {"value": "3D", "centerX": 100, "centerY": 60},
+    {"value": "YAYINLARI", "centerX": 195, "centerY": 60},
+    {"value": "TYT", "centerX": 295, "centerY": 60},
+    {"value": "TG-7", "centerX": 355, "centerY": 60},
+
+    {"value": "TYT", "centerX": 100, "centerY": 100},
+    {"value": "Toplam", "centerX": 180, "centerY": 100},
+    {"value": "120", "centerX": 330, "centerY": 100},
+    {"value": "96", "centerX": 420, "centerY": 100},
+    {"value": "12", "centerX": 500, "centerY": 100},
+
+    {"value": "Türkçe", "centerX": 115, "centerY": 150},
+    {"value": "40", "centerX": 330, "centerY": 150},
+    {"value": "35", "centerX": 420, "centerY": 150},
+    {"value": "3", "centerX": 500, "centerY": 150},
+
+    {"value": "Tarih", "centerX": 105, "centerY": 200},
+    {"value": "1", "centerX": 165, "centerY": 200},
+    {"value": "5", "centerX": 330, "centerY": 200},
+    {"value": "4", "centerX": 420, "centerY": 200},
+    {"value": "1", "centerX": 500, "centerY": 200},
+
+    {"value": "Coğrafya", "centerX": 115, "centerY": 250},
+    {"value": "1", "centerX": 195, "centerY": 250},
+    {"value": "5", "centerX": 330, "centerY": 250},
+    {"value": "4", "centerX": 420, "centerY": 250},
+    {"value": "0", "centerX": 500, "centerY": 250},
+
+    {"value": "Felsefe", "centerX": 115, "centerY": 300},
+    {"value": "5", "centerX": 330, "centerY": 300},
+    {"value": "4", "centerX": 420, "centerY": 300},
+    {"value": "1", "centerX": 500, "centerY": 300},
+
+    {"value": "Felsefe", "centerX": 115, "centerY": 345},
+    {"value": "Seçmeli", "centerX": 205, "centerY": 345},
+    {"value": "5", "centerX": 330, "centerY": 345},
+    {"value": "3", "centerX": 420, "centerY": 345},
+    {"value": "2", "centerX": 500, "centerY": 345},
+
+    {"value": "Din", "centerX": 95, "centerY": 395},
+    {"value": "Kül", "centerX": 140, "centerY": 395},
+    {"value": "ve", "centerX": 180, "centerY": 395},
+    {"value": "Ahl", "centerX": 220, "centerY": 395},
+    {"value": "Bil", "centerX": 260, "centerY": 395},
+    {"value": "5", "centerX": 330, "centerY": 395},
+    {"value": "5", "centerX": 420, "centerY": 395},
+    {"value": "0", "centerX": 500, "centerY": 395},
+
+    {"value": "Matematik", "centerX": 120, "centerY": 445},
+    {"value": "1", "centerX": 205, "centerY": 445},
+    {"value": "30", "centerX": 330, "centerY": 445},
+    {"value": "23", "centerX": 420, "centerY": 445},
+    {"value": "3", "centerX": 500, "centerY": 445},
+
+    {"value": "Geometri", "centerX": 115, "centerY": 495},
+    {"value": "10", "centerX": 330, "centerY": 495},
+    {"value": "7", "centerX": 420, "centerY": 495},
+    {"value": "1", "centerX": 500, "centerY": 495},
+
+    {"value": "Fizik", "centerX": 105, "centerY": 545},
+    {"value": "7", "centerX": 330, "centerY": 545},
+    {"value": "6", "centerX": 420, "centerY": 545},
+    {"value": "1", "centerX": 500, "centerY": 545},
+
+    {"value": "Kimya", "centerX": 105, "centerY": 595},
+    {"value": "7", "centerX": 330, "centerY": 595},
+    {"value": "4", "centerX": 420, "centerY": 595},
+    {"value": "1", "centerX": 500, "centerY": 595},
+
+    {"value": "Biyoloji", "centerX": 110, "centerY": 645},
+    {"value": "6", "centerX": 330, "centerY": 645},
+    {"value": "4", "centerX": 420, "centerY": 645},
+    {"value": "1", "centerX": 500, "centerY": 645},
+
+    {"value": "Matematik", "centerX": 685, "centerY": 150},
+    {"value": "1", "centerX": 765, "centerY": 150},
+
+    {"value": "Üslü", "centerX": 670, "centerY": 200},
+    {"value": "Sayılar", "centerX": 750, "centerY": 200},
+    {"value": "3", "centerX": 890, "centerY": 200},
+    {"value": "2", "centerX": 960, "centerY": 200},
+    {"value": "1", "centerX": 1030, "centerY": 200},
+    {"value": "67", "centerX": 1100, "centerY": 200},
+
+    {"value": "uslu", "centerX": 670, "centerY": 250},
+    {"value": "sayilar", "centerX": 750, "centerY": 250},
+    {"value": "3", "centerX": 890, "centerY": 250},
+    {"value": "2", "centerX": 960, "centerY": 250},
+    {"value": "1", "centerX": 1030, "centerY": 250},
+    {"value": "67", "centerX": 1100, "centerY": 250},
+
+    {"value": "Problemler", "centerX": 690, "centerY": 300},
+    {"value": "10", "centerX": 890, "centerY": 300},
+    {"value": "8", "centerX": 960, "centerY": 300},
+    {"value": "2", "centerX": 1030, "centerY": 300},
+    {"value": "80", "centerX": 1100, "centerY": 300},
+
+    {"value": "Fizik", "centerX": 670, "centerY": 360},
+
+    {"value": "Optik", "centerX": 670, "centerY": 410},
+    {"value": "2", "centerX": 890, "centerY": 410},
+    {"value": "0", "centerX": 960, "centerY": 410},
+    {"value": "2", "centerX": 1030, "centerY": 410},
+    {"value": "0", "centerX": 1100, "centerY": 410},
+
+    {"value": "Dalgalar", "centerX": 680, "centerY": 460},
+    {"value": "2", "centerX": 890, "centerY": 460},
+    {"value": "0", "centerX": 960, "centerY": 460},
+    {"value": "1", "centerX": 1030, "centerY": 460},
+    {"value": "0", "centerX": 1100, "centerY": 460},
+
+    {"value": "Felsefe", "centerX": 680, "centerY": 520},
+    {"value": "Seçmeli", "centerX": 770, "centerY": 520},
+
+    {"value": "Mantık", "centerX": 675, "centerY": 570},
+    {"value": "2", "centerX": 890, "centerY": 570},
+    {"value": "1", "centerX": 960, "centerY": 570},
+    {"value": "1", "centerX": 1030, "centerY": 570},
+    {"value": "50", "centerX": 1100, "centerY": 570}
+  ],
+  "expected": {
+    "examType": "TYT",
+    "track": "",
+    "publisher": "3D Yayınları",
+    "subtestCount": 10,
+    "totalQuestions": 120,
+    "totalCorrect": 96,
+    "totalWrong": 12,
+    "totalBlank": 12,
+    "totalNet": 93.0,
+    "counts": {
+      "tyt_turkce": [35, 3],
+      "tyt_tarih": [4, 1],
+      "tyt_cografya": [4, 0],
+      "tyt_felsefe": [4, 1],
+      "tyt_din": [5, 0],
+      "tyt_mat": [23, 3],
+      "tyt_geo": [7, 1],
+      "tyt_fizik": [6, 1],
+      "tyt_kimya": [4, 1],
+      "tyt_biyoloji": [4, 1]
+    },
+    "expectWarnings": true,
+    "dedupNormalizedTopic": "tyt_mat|uslu sayilar",
+    "maxPhysicsWrongIssues": 1,
+    "maxPhysicsBlankIssues": 0
+  }
+}

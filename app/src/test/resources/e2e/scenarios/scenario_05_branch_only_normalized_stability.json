@@ -1,0 +1,398 @@
+{
+  "description": "Branch-only student (Defne): 0 Genel exams; 4x10q Geometri + 4x20q Fen + 4x40q Matematik with identical raw range (2.5) and population stdDev (0.8838834764831844) to verify questionLimit-normalized stability.",
+  "exams": [
+    {
+      "id": 801,
+      "name": "Geometri Branş 1",
+      "category": "Branş",
+      "examType": "TYT",
+      "subject": "Geometri",
+      "correct": 7,
+      "wrong": 3,
+      "blank": 0,
+      "createdAt": 1772380800000,
+      "track": "",
+      "parts": [],
+      "publisher": "3D Yayınları",
+      "examDate": 1772323200000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [
+        {
+          "lessonKey": "branch",
+          "lessonName": "Geometri",
+          "topic": "Üçgende benzerlik",
+          "kind": "Yanlış",
+          "count": 2,
+          "reason": "Yorumlama",
+          "provenance": "Manuel"
+        }
+      ],
+      "topicOutcomes": []
+    },
+    {
+      "id": 802,
+      "name": "Geometri Branş 2",
+      "category": "Branş",
+      "examType": "TYT",
+      "subject": "Geometri",
+      "correct": 8,
+      "wrong": 2,
+      "blank": 0,
+      "createdAt": 1772726400000,
+      "track": "",
+      "parts": [],
+      "publisher": "3D Yayınları",
+      "examDate": 1772668800000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [
+        {
+          "lessonKey": "branch",
+          "lessonName": "Geometri",
+          "topic": "Üçgende benzerlik",
+          "kind": "Yanlış",
+          "count": 1,
+          "reason": "Dikkat hatası",
+          "provenance": "Manuel"
+        }
+      ],
+      "topicOutcomes": []
+    },
+    {
+      "id": 803,
+      "name": "Geometri Branş 3",
+      "category": "Branş",
+      "examType": "TYT",
+      "subject": "Geometri",
+      "correct": 9,
+      "wrong": 1,
+      "blank": 0,
+      "createdAt": 1773072000000,
+      "track": "",
+      "parts": [],
+      "publisher": "3D Yayınları",
+      "examDate": 1773014400000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [
+        {
+          "lessonKey": "branch",
+          "lessonName": "Geometri",
+          "topic": "Katı cisimler",
+          "kind": "Yanlış",
+          "count": 1,
+          "reason": "Bilgi eksikliği",
+          "provenance": "Manuel"
+        }
+      ],
+      "topicOutcomes": []
+    },
+    {
+      "id": 804,
+      "name": "Geometri Branş 4",
+      "category": "Branş",
+      "examType": "TYT",
+      "subject": "Geometri",
+      "correct": 8,
+      "wrong": 2,
+      "blank": 0,
+      "createdAt": 1773417600000,
+      "track": "",
+      "parts": [],
+      "publisher": "3D Yayınları",
+      "examDate": 1773360000000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [
+        {
+          "lessonKey": "branch",
+          "lessonName": "Geometri",
+          "topic": "Çember ve daire",
+          "kind": "Yanlış",
+          "count": 2,
+          "reason": "Bilgi eksikliği",
+          "provenance": "Manuel"
+        }
+      ],
+      "topicOutcomes": []
+    },
+    {
+      "id": 811,
+      "name": "Fen Branş 1",
+      "category": "Branş",
+      "examType": "TYT",
+      "subject": "Fen Bilimleri",
+      "correct": 16,
+      "wrong": 4,
+      "blank": 0,
+      "createdAt": 1772467200000,
+      "track": "",
+      "parts": [],
+      "publisher": "3D Yayınları",
+      "examDate": 1772409600000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [
+        {
+          "lessonKey": "branch",
+          "lessonName": "Fen Bilimleri",
+          "topic": "Optik",
+          "kind": "Yanlış",
+          "count": 2,
+          "reason": "Bilgi eksikliği",
+          "provenance": "Manuel"
+        }
+      ],
+      "topicOutcomes": []
+    },
+    {
+      "id": 812,
+      "name": "Fen Branş 2",
+      "category": "Branş",
+      "examType": "TYT",
+      "subject": "Fen Bilimleri",
+      "correct": 17,
+      "wrong": 3,
+      "blank": 0,
+      "createdAt": 1772812800000,
+      "track": "",
+      "parts": [],
+      "publisher": "3D Yayınları",
+      "examDate": 1772755200000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [
+        {
+          "lessonKey": "branch",
+          "lessonName": "Fen Bilimleri",
+          "topic": "Optik",
+          "kind": "Yanlış",
+          "count": 1,
+          "reason": "Dikkat hatası",
+          "provenance": "Manuel"
+        }
+      ],
+      "topicOutcomes": []
+    },
+    {
+      "id": 813,
+      "name": "Fen Branş 3",
+      "category": "Branş",
+      "examType": "TYT",
+      "subject": "Fen Bilimleri",
+      "correct": 18,
+      "wrong": 2,
+      "blank": 0,
+      "createdAt": 1773158400000,
+      "track": "",
+      "parts": [],
+      "publisher": "3D Yayınları",
+      "examDate": 1773100800000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [
+        {
+          "lessonKey": "branch",
+          "lessonName": "Fen Bilimleri",
+          "topic": "Kalıtım",
+          "kind": "Yanlış",
+          "count": 1,
+          "reason": "Yorumlama",
+          "provenance": "Manuel"
+        }
+      ],
+      "topicOutcomes": []
+    },
+    {
+      "id": 814,
+      "name": "Fen Branş 4",
+      "category": "Branş",
+      "examType": "TYT",
+      "subject": "Fen Bilimleri",
+      "correct": 17,
+      "wrong": 3,
+      "blank": 0,
+      "createdAt": 1773504000000,
+      "track": "",
+      "parts": [],
+      "publisher": "3D Yayınları",
+      "examDate": 1773446400000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [
+        {
+          "lessonKey": "branch",
+          "lessonName": "Fen Bilimleri",
+          "topic": "Mol kavramı",
+          "kind": "Yanlış",
+          "count": 2,
+          "reason": "İşlem hatası",
+          "provenance": "Manuel"
+        }
+      ],
+      "topicOutcomes": []
+    },
+    {
+      "id": 821,
+      "name": "Matematik Branş 1",
+      "category": "Branş",
+      "examType": "TYT",
+      "subject": "Matematik",
+      "correct": 34,
+      "wrong": 6,
+      "blank": 0,
+      "createdAt": 1772553600000,
+      "track": "",
+      "parts": [],
+      "publisher": "3D Yayınları",
+      "examDate": 1772496000000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [
+        {
+          "lessonKey": "branch",
+          "lessonName": "Matematik",
+          "topic": "Problemler",
+          "kind": "Yanlış",
+          "count": 3,
+          "reason": "Süre yetersizliği",
+          "provenance": "Manuel"
+        }
+      ],
+      "topicOutcomes": []
+    },
+    {
+      "id": 822,
+      "name": "Matematik Branş 2",
+      "category": "Branş",
+      "examType": "TYT",
+      "subject": "Matematik",
+      "correct": 35,
+      "wrong": 5,
+      "blank": 0,
+      "createdAt": 1772899200000,
+      "track": "",
+      "parts": [],
+      "publisher": "3D Yayınları",
+      "examDate": 1772841600000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [
+        {
+          "lessonKey": "branch",
+          "lessonName": "Matematik",
+          "topic": "Problemler",
+          "kind": "Yanlış",
+          "count": 2,
+          "reason": "Süre yetersizliği",
+          "provenance": "Manuel"
+        }
+      ],
+      "topicOutcomes": []
+    },
+    {
+      "id": 823,
+      "name": "Matematik Branş 3",
+      "category": "Branş",
+      "examType": "TYT",
+      "subject": "Matematik",
+      "correct": 36,
+      "wrong": 4,
+      "blank": 0,
+      "createdAt": 1773244800000,
+      "track": "",
+      "parts": [],
+      "publisher": "3D Yayınları",
+      "examDate": 1773187200000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [
+        {
+          "lessonKey": "branch",
+          "lessonName": "Matematik",
+          "topic": "Olasılık",
+          "kind": "Yanlış",
+          "count": 2,
+          "reason": "Bilgi eksikliği",
+          "provenance": "Manuel"
+        }
+      ],
+      "topicOutcomes": []
+    },
+    {
+      "id": 824,
+      "name": "Matematik Branş 4",
+      "category": "Branş",
+      "examType": "TYT",
+      "subject": "Matematik",
+      "correct": 35,
+      "wrong": 5,
+      "blank": 0,
+      "createdAt": 1773590400000,
+      "track": "",
+      "parts": [],
+      "publisher": "3D Yayınları",
+      "examDate": 1773532800000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [
+        {
+          "lessonKey": "branch",
+          "lessonName": "Matematik",
+          "topic": "Fonksiyonlar",
+          "kind": "Yanlış",
+          "count": 2,
+          "reason": "İşlem hatası",
+          "provenance": "Manuel"
+        }
+      ],
+      "topicOutcomes": []
+    }
+  ],
+  "expected": {
+    "genelCount": 0,
+    "branchScopeCount": 3,
+    "rawRangeEach": 2.5,
+    "rawStdDevEach": 0.8838834764831844,
+    "geoQuestionLimit": 10,
+    "fenQuestionLimit": 20,
+    "matQuestionLimit": 40
+  }
+}

@@ -39,7 +39,21 @@ object TopicBreakdown {
         "ayt_tar2" to listOf("İlk Çağ","Orta Çağ","Osmanlı siyasi tarihi","Osmanlı kültür ve medeniyeti","Türkiye Cumhuriyeti tarihi","20. yüzyıl başları","İkinci Dünya Savaşı","Soğuk Savaş","Küreselleşme"),
         "ayt_cog2" to listOf("Doğal sistemler","Beşeri sistemler","Ekonomik faaliyetler","Türkiye coğrafyası","Ülkeler ve bölgeler","Küresel çevre sorunları","İklim değişikliği"),
         "ayt_fels" to listOf("Mantık","Psikoloji","Sosyoloji","Bilgi felsefesi","Varlık felsefesi","Ahlak felsefesi","Siyaset felsefesi","Bilim felsefesi"),
-        "ayt_din" to listOf("İnanç","İslam ve ibadet","Ahlak","Kur'an yorum","Dinler tarihi","Din felsefesi")
+        "ayt_din" to listOf("İnanç","İslam ve ibadet","Ahlak","Kur'an yorum","Dinler tarihi","Din felsefesi"),
+        "ydt_dil" to listOf(
+            "Kelime bilgisi (Vocabulary)",
+            "Dilbilgisi (Grammar)",
+            "Cloze test",
+            "Cümle tamamlama",
+            "Okuma parçası (Reading)",
+            "Diyalog tamamlama",
+            "Anlamca en yakın cümle",
+            "Duruma uygun ifade",
+            "Paragraf tamamlama",
+            "Çeviri (İngilizce - Türkçe)",
+            "Çeviri (Türkçe - İngilizce)",
+            "Anlam bütünlüğünü bozan cümle"
+        )
     )
 
     fun choices(key: String): List<String> = topics[key].orEmpty() + "Diğer / özel kazanım"

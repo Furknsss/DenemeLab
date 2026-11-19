@@ -1,0 +1,149 @@
+{
+  "description": "3D Yayınları TYT TG-4 10-subtest 2-column report sheet with 22-question Paragrafta Anlam row (tests F07 >15q cap fix).",
+  "publisher": "3D Yayınları",
+  "examType": "TYT",
+  "track": "",
+  "layout": "2col",
+  "imageWidth": 1200,
+  "rawText": "3D YAYINLARI TYT TG-4 SONUÇ BELGESİ\nTürkçe 40 34 4\nTarih 1 5 4 1\nCoğrafya 1 5 3 1\nFelsefe 5 4 0\nDin Kül ve Ahl Bil 5 5 0\nMatematik 1 30 24 4\nGeometri 10 7 2\nFizik 7 5 1\nKimya 7 6 1\nBiyoloji 6 5 0\nTYT TÜRKÇE\nParagrafta Anlam 22 18 3 82\nYazım Kuralları 4 3 1 75\nMatematik 1\nProblemler 12 9 2 75\nÜslü Sayılar 3 2 1 67\nGeometri\nÜçgende Benzerlik 3 2 1 67\nFizik\nOptik 2 1 1 50",
+  "words": [
+    {"value": "3D", "centerX": 110, "centerY": 60},
+    {"value": "YAYINLARI", "centerX": 200, "centerY": 60},
+    {"value": "TYT", "centerX": 300, "centerY": 60},
+    {"value": "TG-4", "centerX": 360, "centerY": 60},
+    {"value": "SONUÇ", "centerX": 430, "centerY": 60},
+    {"value": "BELGESİ", "centerX": 510, "centerY": 60},
+
+    {"value": "Türkçe", "centerX": 120, "centerY": 140},
+    {"value": "40", "centerX": 340, "centerY": 140},
+    {"value": "34", "centerX": 420, "centerY": 140},
+    {"value": "4", "centerX": 500, "centerY": 140},
+
+    {"value": "Tarih", "centerX": 110, "centerY": 190},
+    {"value": "1", "centerX": 170, "centerY": 190},
+    {"value": "5", "centerX": 340, "centerY": 190},
+    {"value": "4", "centerX": 420, "centerY": 190},
+    {"value": "1", "centerX": 500, "centerY": 190},
+
+    {"value": "Coğrafya", "centerX": 120, "centerY": 240},
+    {"value": "1", "centerX": 200, "centerY": 240},
+    {"value": "5", "centerX": 340, "centerY": 240},
+    {"value": "3", "centerX": 420, "centerY": 240},
+    {"value": "1", "centerX": 500, "centerY": 240},
+
+    {"value": "Felsefe", "centerX": 120, "centerY": 290},
+    {"value": "5", "centerX": 340, "centerY": 290},
+    {"value": "4", "centerX": 420, "centerY": 290},
+    {"value": "0", "centerX": 500, "centerY": 290},
+
+    {"value": "Din", "centerX": 100, "centerY": 340},
+    {"value": "Kül", "centerX": 145, "centerY": 340},
+    {"value": "ve", "centerX": 185, "centerY": 340},
+    {"value": "Ahl", "centerX": 225, "centerY": 340},
+    {"value": "Bil", "centerX": 265, "centerY": 340},
+    {"value": "5", "centerX": 340, "centerY": 340},
+    {"value": "5", "centerX": 420, "centerY": 340},
+    {"value": "0", "centerX": 500, "centerY": 340},
+
+    {"value": "Matematik", "centerX": 130, "centerY": 390},
+    {"value": "1", "centerX": 215, "centerY": 390},
+    {"value": "30", "centerX": 340, "centerY": 390},
+    {"value": "24", "centerX": 420, "centerY": 390},
+    {"value": "4", "centerX": 500, "centerY": 390},
+
+    {"value": "Geometri", "centerX": 125, "centerY": 440},
+    {"value": "10", "centerX": 340, "centerY": 440},
+    {"value": "7", "centerX": 420, "centerY": 440},
+    {"value": "2", "centerX": 500, "centerY": 440},
+
+    {"value": "Fizik", "centerX": 115, "centerY": 490},
+    {"value": "7", "centerX": 340, "centerY": 490},
+    {"value": "5", "centerX": 420, "centerY": 490},
+    {"value": "1", "centerX": 500, "centerY": 490},
+
+    {"value": "Kimya", "centerX": 115, "centerY": 540},
+    {"value": "7", "centerX": 340, "centerY": 540},
+    {"value": "6", "centerX": 420, "centerY": 540},
+    {"value": "1", "centerX": 500, "centerY": 540},
+
+    {"value": "Biyoloji", "centerX": 120, "centerY": 590},
+    {"value": "6", "centerX": 340, "centerY": 590},
+    {"value": "5", "centerX": 420, "centerY": 590},
+    {"value": "0", "centerX": 500, "centerY": 590},
+
+    {"value": "TYT", "centerX": 670, "centerY": 140},
+    {"value": "TÜRKÇE", "centerX": 760, "centerY": 140},
+
+    {"value": "Paragrafta", "centerX": 690, "centerY": 190},
+    {"value": "Anlam", "centerX": 780, "centerY": 190},
+    {"value": "22", "centerX": 900, "centerY": 190},
+    {"value": "18", "centerX": 965, "centerY": 190},
+    {"value": "3", "centerX": 1030, "centerY": 190},
+    {"value": "82", "centerX": 1100, "centerY": 190},
+
+    {"value": "Yazım", "centerX": 680, "centerY": 240},
+    {"value": "Kuralları", "centerX": 770, "centerY": 240},
+    {"value": "4", "centerX": 900, "centerY": 240},
+    {"value": "3", "centerX": 965, "centerY": 240},
+    {"value": "1", "centerX": 1030, "centerY": 240},
+    {"value": "75", "centerX": 1100, "centerY": 240},
+
+    {"value": "Matematik", "centerX": 700, "centerY": 300},
+    {"value": "1", "centerX": 780, "centerY": 300},
+
+    {"value": "Problemler", "centerX": 700, "centerY": 350},
+    {"value": "12", "centerX": 900, "centerY": 350},
+    {"value": "9", "centerX": 965, "centerY": 350},
+    {"value": "2", "centerX": 1030, "centerY": 350},
+    {"value": "75", "centerX": 1100, "centerY": 350},
+
+    {"value": "Üslü", "centerX": 680, "centerY": 400},
+    {"value": "Sayılar", "centerX": 760, "centerY": 400},
+    {"value": "3", "centerX": 900, "centerY": 400},
+    {"value": "2", "centerX": 965, "centerY": 400},
+    {"value": "1", "centerX": 1030, "centerY": 400},
+    {"value": "67", "centerX": 1100, "centerY": 400},
+
+    {"value": "Geometri", "centerX": 695, "centerY": 460},
+
+    {"value": "Üçgende", "centerX": 690, "centerY": 510},
+    {"value": "Benzerlik", "centerX": 785, "centerY": 510},
+    {"value": "3", "centerX": 900, "centerY": 510},
+    {"value": "2", "centerX": 965, "centerY": 510},
+    {"value": "1", "centerX": 1030, "centerY": 510},
+    {"value": "67", "centerX": 1100, "centerY": 510},
+
+    {"value": "Fizik", "centerX": 680, "centerY": 570},
+
+    {"value": "Optik", "centerX": 680, "centerY": 620},
+    {"value": "2", "centerX": 900, "centerY": 620},
+    {"value": "1", "centerX": 965, "centerY": 620},
+    {"value": "1", "centerX": 1030, "centerY": 620},
+    {"value": "50", "centerX": 1100, "centerY": 620}
+  ],
+  "expected": {
+    "examType": "TYT",
+    "track": "",
+    "publisher": "3D Yayınları",
+    "subtestCount": 10,
+    "totalQuestions": 120,
+    "totalCorrect": 97,
+    "totalWrong": 14,
+    "totalBlank": 9,
+    "totalNet": 93.5,
+    "counts": {
+      "tyt_turkce": [34, 4],
+      "tyt_tarih": [4, 1],
+      "tyt_cografya": [3, 1],
+      "tyt_felsefe": [4, 0],
+      "tyt_din": [5, 0],
+      "tyt_mat": [24, 4],
+      "tyt_geo": [7, 2],
+      "tyt_fizik": [5, 1],
+      "tyt_kimya": [6, 1],
+      "tyt_biyoloji": [5, 0]
+    },
+    "expectedOutcomeCount": 6,
+    "mustIncludeTopic": "Paragrafta Anlam"
+  }
+}

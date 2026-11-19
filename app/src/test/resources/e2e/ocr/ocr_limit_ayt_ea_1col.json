@@ -1,0 +1,63 @@
+{
+  "description": "Limit Yayınları AYT EA (80q) 1-column report sheet.",
+  "publisher": "Limit Yayınları",
+  "examType": "AYT",
+  "track": "EA",
+  "layout": "1col",
+  "imageWidth": 1000,
+  "rawText": "LİMİT YAYINLARI AYT TG-5 EŞİT AĞIRLIK SONUÇ BELGESİ\nAYT Matematik 40 28 6\nTürk Dili ve Edebiyatı 24 20 3\nTarih-1 10 8 1\nCoğrafya-1 6 5 1\nToplam 80 61 11",
+  "words": [
+    {"value": "LİMİT", "centerX": 120, "centerY": 60},
+    {"value": "YAYINLARI", "centerX": 250, "centerY": 60},
+    {"value": "AYT", "centerX": 360, "centerY": 60},
+    {"value": "TG-5", "centerX": 430, "centerY": 60},
+    {"value": "EŞİT", "centerX": 520, "centerY": 60},
+    {"value": "AĞIRLIK", "centerX": 640, "centerY": 60},
+
+    {"value": "AYT", "centerX": 120, "centerY": 160},
+    {"value": "Matematik", "centerX": 230, "centerY": 160},
+    {"value": "40", "centerX": 540, "centerY": 160},
+    {"value": "28", "centerX": 680, "centerY": 160},
+    {"value": "6", "centerX": 820, "centerY": 160},
+
+    {"value": "Türk", "centerX": 110, "centerY": 230},
+    {"value": "Dili", "centerX": 175, "centerY": 230},
+    {"value": "ve", "centerX": 220, "centerY": 230},
+    {"value": "Edebiyatı", "centerX": 310, "centerY": 230},
+    {"value": "24", "centerX": 540, "centerY": 230},
+    {"value": "20", "centerX": 680, "centerY": 230},
+    {"value": "3", "centerX": 820, "centerY": 230},
+
+    {"value": "Tarih-1", "centerX": 150, "centerY": 300},
+    {"value": "10", "centerX": 540, "centerY": 300},
+    {"value": "8", "centerX": 680, "centerY": 300},
+    {"value": "1", "centerX": 820, "centerY": 300},
+
+    {"value": "Coğrafya-1", "centerX": 165, "centerY": 370},
+    {"value": "6", "centerX": 540, "centerY": 370},
+    {"value": "5", "centerX": 680, "centerY": 370},
+    {"value": "1", "centerX": 820, "centerY": 370},
+
+    {"value": "Toplam", "centerX": 140, "centerY": 440},
+    {"value": "80", "centerX": 540, "centerY": 440},
+    {"value": "61", "centerX": 680, "centerY": 440},
+    {"value": "11", "centerX": 820, "centerY": 440}
+  ],
+  "expected": {
+    "examType": "AYT",
+    "track": "EA",
+    "publisher": "Limit Yayınları",
+    "subtestCount": 4,
+    "totalQuestions": 80,
+    "totalCorrect": 61,
+    "totalWrong": 11,
+    "totalBlank": 8,
+    "totalNet": 58.25,
+    "counts": {
+      "ayt_mat": [28, 6],
+      "ayt_edeb": [20, 3],
+      "ayt_tar1": [8, 1],
+      "ayt_cog1": [5, 1]
+    }
+  }
+}

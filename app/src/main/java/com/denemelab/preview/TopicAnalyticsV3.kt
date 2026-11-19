@@ -20,6 +20,8 @@ data class TopicOutcome(
     val questions: Int get() = correct + wrong + blank
 }
 
+typealias ExamTopicOutcome = TopicOutcome
+
 data class TopicRiskV3(
     val id: String,
     val lessonKey: String,
@@ -120,21 +122,70 @@ object TopicAnalyticsV3 {
         return true
     }
 
+    /**
+     * Filters topic outcomes per lesson so editing one lesson's counts preserves
+     * valid outcomes on all unaffected lessons instead of wiping all outcomes.
+     */
+    fun filterValidOutcomesPerLesson(
+        outcomes: List<TopicOutcome>,
+        parts: List<SubjectScore>
+    ): List<TopicOutcome> {
+        if (outcomes.isEmpty() || parts.isEmpty()) return emptyList()
+        val subjects = parts.associateBy { it.key }
+        val kept = mutableListOf<TopicOutcome>()
+        for ((key, observations) in outcomes.groupBy { it.lessonKey }) {
+            val lesson = subjects[key] ?: continue
+            val clean = observations.filter {
+                it.topic.isNotBlank() && it.correct >= 0 && it.wrong >= 0 &&
+                    it.blank >= 0 && it.questions > 0
+            }.distinctBy { identity(key, it.topic) }
+            if (clean.isNotEmpty() &&
+                clean.sumOf { it.correct } <= lesson.correct &&
+                clean.sumOf { it.wrong } <= lesson.wrong &&
+                clean.sumOf { it.blank } <= lesson.blank
+            ) {
+                kept.addAll(clean)
+            }
+        }
+        return kept
+    }
+
+    fun filterValidOutcomesPerLesson(
+        examType: String,
+        track: String,
+        counts: Map<String, Pair<Int, Int>>,
+        outcomes: List<TopicOutcome>
+    ): List<TopicOutcome> {
+        if (outcomes.isEmpty()) return emptyList()
+        val templates = ExamStructure.subjectsForEntry(examType, if (examType == "AYT") track else "")
+            .ifEmpty { ExamStructure.subjects(examType, if (examType == "AYT") track else "") }
+        val parts = templates.map { item ->
+            val (c, w) = counts[item.key] ?: (0 to 0)
+            SubjectScore(item.key, item.title, item.questions, c, w)
+        }
+        return filterValidOutcomesPerLesson(outcomes, parts)
+    }
+
     fun analyze(exams: List<ExamRecord>, scope: AnalysisScope): TopicAnalysisV3 {
         val recent = exams.filter(scope::contains)
             .sortedWith(compareBy<ExamRecord> { it.examDate }.thenBy { it.createdAt }.thenBy { it.id })
             .takeLast(5)
         val n = recent.size
-        val known = recent.filter { it.topicIssues.isNotEmpty() }
-        val observed = recent.filter { it.topicOutcomes.isNotEmpty() }
+        val known = recent.filter { exam ->
+            exam.topicIssues.any { it.kind in listOf("Yanlış", "Boş") && it.count > 0 && it.topic.isNotBlank() }
+        }
+        val observed = recent.filter { exam ->
+            exam.topicOutcomes.any { it.questions > 0 && it.topic.isNotBlank() }
+        }
         val byId = linkedMapOf<String, MutableList<Pair<ExamRecord, ExamTopicIssue>>>()
         recent.forEach { exam ->
-            exam.topicIssues.filter { it.kind in listOf("Yanlış","Boş") && it.count > 0 }
+            exam.topicIssues.filter { it.kind in listOf("Yanlış","Boş") && it.count > 0 && it.topic.isNotBlank() }
                 .forEach { issue ->
                     byId.getOrPut(identity(issue.lessonKey,issue.topic)) { mutableListOf() }
                         .add(exam to issue)
                 }
         }
+        val taggedDenominator = known.size
         val risks = byId.map { (id, entries) ->
             val latest = entries.maxWith(compareBy<Pair<ExamRecord, ExamTopicIssue>> {
                 it.first.examDate }.thenBy { it.first.createdAt })
@@ -155,7 +206,7 @@ object TopicAnalyticsV3 {
                 id, latest.second.lessonKey, latest.second.lessonName,
                 latest.second.topic, wrong, blank, recurringExams, n,
                 known.size, streak, reason,
-                if(n > 0) (wrong * 1.25 + blank) / n else 0.0,
+                if (taggedDenominator > 0) (wrong * 1.25 + blank) / taggedDenominator else 0.0,
                 wrong * 1.25 + blank,
                 latest.first.examDate
             )
@@ -163,7 +214,7 @@ object TopicAnalyticsV3 {
             .thenByDescending { it.referenceLossPerExam }.thenByDescending { it.lastDate })
 
         val strengths = recent.flatMap { exam ->
-            exam.topicOutcomes.filter { it.questions > 0 }.map { exam to it }
+            exam.topicOutcomes.filter { it.questions > 0 && it.topic.isNotBlank() }.map { exam to it }
         }.groupBy { (_, o) -> identity(o.lessonKey,o.topic) }
             .mapNotNull { (id, rows) ->
                 val examCount = rows.map { it.first.id }.distinct().size

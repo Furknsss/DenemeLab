@@ -1,8 +1,6 @@
 package com.denemelab.preview
 
 import android.content.Context
-import org.json.JSONArray
-import org.json.JSONObject
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -25,7 +23,9 @@ data class ExamRecord(
     val topicIssues: List<ExamTopicIssue> = emptyList(),
     val source: String = "Manuel",
     val topicOutcomes: List<TopicOutcome> = emptyList(),
-    val difficulty: String = "Belirtilmedi"
+    val difficulty: String = "Belirtilmedi",
+    val durationSeconds: Int = 0,
+    val lessonDurationsSec: Map<String, Int> = emptyMap()
 ) {
     val net: Double get() = ExamRules.net(correct, wrong)
     val hasSubjectDetails: Boolean get() = parts.isNotEmpty()
@@ -39,7 +39,13 @@ data class QuestionRecord(
     val source: String,
     val outcome: String,
     val correctStreak: Int,
-    val createdAt: Long
+    val createdAt: Long,
+    val questionImageFile: String = "",
+    val solutionImageFile: String = "",
+    val note: String = "",
+    val reviewStage: Int = 0,
+    val nextReviewAt: Long = 0L,
+    val lastReviewedAt: Long = 0L
 ) {
     val completed: Boolean get() = correctStreak >= 2
 }
@@ -53,7 +59,8 @@ data class TargetRecord(
     val universityType: String = "",
     val language: String = "",
     val scholarship: String = "",
-    val scoreType: String = ""
+    val scoreType: String = "",
+    val brokenObp: Boolean = false
 )
 
 data class StudentProfile(
@@ -84,37 +91,11 @@ object LocalData {
         preferences(context).edit().putString("exams", ExamJsonCodec.encode(exams)).commit()
 
     fun loadQuestions(context: Context): List<QuestionRecord> = runCatching {
-        val values = JSONArray(preferences(context).getString("questions", "[]") ?: "[]")
-        (0 until values.length()).map { i ->
-            val v = values.getJSONObject(i)
-            QuestionRecord(
-                id = v.getLong("id"),
-                title = v.optString("title"),
-                subject = v.optString("subject"),
-                topic = v.optString("topic"),
-                source = v.optString("source"),
-                outcome = v.optString("outcome", "Yanlış"),
-                correctStreak = v.optInt("correctStreak", 0),
-                createdAt = v.getLong("createdAt")
-            )
-        }.sortedByDescending { it.createdAt }
+        QuestionJsonCodec.decode(preferences(context).getString("questions", "[]") ?: "[]")
     }.getOrElse { emptyList() }
 
-    fun saveQuestions(context: Context, questions: List<QuestionRecord>) {
-        val values = JSONArray()
-        questions.forEach {
-            values.put(JSONObject()
-                .put("id", it.id)
-                .put("title", it.title)
-                .put("subject", it.subject)
-                .put("topic", it.topic)
-                .put("source", it.source)
-                .put("outcome", it.outcome)
-                .put("correctStreak", it.correctStreak)
-                .put("createdAt", it.createdAt))
-        }
-        preferences(context).edit().putString("questions", values.toString()).apply()
-    }
+    fun saveQuestions(context: Context, questions: List<QuestionRecord>): Boolean =
+        preferences(context).edit().putString("questions", QuestionJsonCodec.encode(questions)).commit()
 
     fun loadTarget(context: Context): TargetRecord {
         val p = preferences(context)
@@ -127,7 +108,8 @@ object LocalData {
             universityType = p.getString("universityType", "") ?: "",
             language = p.getString("language", "") ?: "",
             scholarship = p.getString("scholarship", "") ?: "",
-            scoreType = p.getString("scoreType", "") ?: ""
+            scoreType = p.getString("scoreType", "") ?: "",
+            brokenObp = p.getBoolean("brokenObp", false)
         )
     }
 
@@ -142,6 +124,7 @@ object LocalData {
             .putString("language", target.language)
             .putString("scholarship", target.scholarship)
             .putString("scoreType", target.scoreType)
+            .putBoolean("brokenObp", target.brokenObp)
             .apply()
     }
 

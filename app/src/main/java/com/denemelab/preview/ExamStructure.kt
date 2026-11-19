@@ -6,9 +6,9 @@ package com.denemelab.preview
  * (which contains 160 questions). Net = correct - wrong/4.
  *
  * Edebiyat-Sosyal 1, Fen and Sosyal 2 are split into actual subtests
- * to make individual weaknesses visible. Optional YDT/other combinations
- * will be modeled in a later version; unsupported combinations are
- * deliberately not silently scored.
+ * to make individual weaknesses visible. YDT (80 questions) is modeled as
+ * its own examType ("YDT"); unsupported combinations are deliberately not
+ * silently scored.
  */
 data class SubjectTemplate(
     val key: String,
@@ -48,14 +48,24 @@ object ExamStructure {
         SubjectTemplate("tyt_kimya", "Kimya", 7),
         SubjectTemplate("tyt_biyoloji", "Biyoloji", 6)
     )
+    val ydt: List<SubjectTemplate> = listOf(
+        SubjectTemplate("ydt_dil", "Yabancı Dil (YDT)", 80)
+    )
     fun subjectsForEntry(examType: String, track: String): List<SubjectTemplate> =
         if (examType == "TYT") tytDetailed else subjects(examType, track)
     fun groupName(examType: String, key: String): String = when {
+        examType == "YDT" -> "Yabancı Dil (YDT)"
         examType != "TYT" -> "AYT Alan Dersleri"
         key == "tyt_turkce" -> "Türkçe"
         key in listOf("tyt_tarih", "tyt_cografya", "tyt_felsefe", "tyt_din") -> "Sosyal Bilimler"
         key in listOf("tyt_mat", "tyt_geo") -> "Matematik"
         else -> "Fen Bilimleri"
+    }
+    fun officialDurationMinutes(examType: String): Int = when (examType) {
+        "TYT" -> 165
+        "AYT" -> 180
+        "YDT" -> 120
+        else -> 40
     }
     private val mat = SubjectTemplate("ayt_mat", "Matematik", 40)
     private val physics = SubjectTemplate("ayt_fiz", "Fizik", 14)
@@ -77,6 +87,7 @@ object ExamStructure {
             "SÖZ" -> listOf(literature, history1, geography1, history2, geography2, philosophy, religion)
             else -> emptyList()
         }
+        "YDT" -> ydt
         else -> emptyList()
     }
 

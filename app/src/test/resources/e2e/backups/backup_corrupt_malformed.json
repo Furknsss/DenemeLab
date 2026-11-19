@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "exportedAt": 1775800000000,
+  "exams": [
+    {
+      "id": 999,
+      "name": "Truncated Corrupt Exam",
+      "category": "Genel",
+      "examType": "TYT",
+      "correct": 80,
+      "wrong": 10,
+      "blank": 30
+    

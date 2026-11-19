@@ -1,0 +1,432 @@
+{
+  "description": "SÖZ student (Zeynep): 5 AYT SÖZ exams where only 3 have topicIssues for Divan edebiyatı and 2 have topicOutcomes for Şiir bilgisi, testing known.size denominator vs n.",
+  "exams": [
+    {
+      "id": 501,
+      "name": "Apotemi AYT SÖZ-1",
+      "category": "Genel",
+      "examType": "AYT",
+      "subject": "",
+      "correct": 62,
+      "wrong": 12,
+      "blank": 6,
+      "createdAt": 1772380800000,
+      "track": "SÖZ",
+      "parts": [
+        {
+          "key": "ayt_edeb",
+          "title": "Türk Dili ve Edebiyatı",
+          "questions": 24,
+          "correct": 19,
+          "wrong": 3
+        },
+        {
+          "key": "ayt_tar1",
+          "title": "Tarih-1",
+          "questions": 10,
+          "correct": 8,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_cog1",
+          "title": "Coğrafya-1",
+          "questions": 6,
+          "correct": 5,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_tar2",
+          "title": "Tarih-2",
+          "questions": 11,
+          "correct": 8,
+          "wrong": 2
+        },
+        {
+          "key": "ayt_cog2",
+          "title": "Coğrafya-2",
+          "questions": 11,
+          "correct": 8,
+          "wrong": 2
+        },
+        {
+          "key": "ayt_fels",
+          "title": "Felsefe Grubu",
+          "questions": 12,
+          "correct": 9,
+          "wrong": 2
+        },
+        {
+          "key": "ayt_din",
+          "title": "Din / Ek Felsefe",
+          "questions": 6,
+          "correct": 5,
+          "wrong": 1
+        }
+      ],
+      "publisher": "Apotemi",
+      "examDate": 1772323200000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [],
+      "topicOutcomes": []
+    },
+    {
+      "id": 502,
+      "name": "Limit AYT SÖZ-2",
+      "category": "Genel",
+      "examType": "AYT",
+      "subject": "",
+      "correct": 66,
+      "wrong": 8,
+      "blank": 6,
+      "createdAt": 1772899200000,
+      "track": "SÖZ",
+      "parts": [
+        {
+          "key": "ayt_edeb",
+          "title": "Türk Dili ve Edebiyatı",
+          "questions": 24,
+          "correct": 20,
+          "wrong": 3
+        },
+        {
+          "key": "ayt_tar1",
+          "title": "Tarih-1",
+          "questions": 10,
+          "correct": 8,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_cog1",
+          "title": "Coğrafya-1",
+          "questions": 6,
+          "correct": 5,
+          "wrong": 0
+        },
+        {
+          "key": "ayt_tar2",
+          "title": "Tarih-2",
+          "questions": 11,
+          "correct": 9,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_cog2",
+          "title": "Coğrafya-2",
+          "questions": 11,
+          "correct": 9,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_fels",
+          "title": "Felsefe Grubu",
+          "questions": 12,
+          "correct": 10,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_din",
+          "title": "Din / Ek Felsefe",
+          "questions": 6,
+          "correct": 5,
+          "wrong": 1
+        }
+      ],
+      "publisher": "Limit Yayınları",
+      "examDate": 1772841600000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [
+        {
+          "lessonKey": "ayt_edeb",
+          "lessonName": "Türk Dili ve Edebiyatı",
+          "topic": "Divan edebiyatı",
+          "kind": "Yanlış",
+          "count": 2,
+          "reason": "Bilgi eksikliği",
+          "provenance": "Manuel"
+        }
+      ],
+      "topicOutcomes": [
+        {
+          "lessonKey": "ayt_edeb",
+          "lessonName": "Türk Dili ve Edebiyatı",
+          "topic": "Şiir bilgisi",
+          "correct": 4,
+          "wrong": 0,
+          "blank": 0,
+          "provenance": "Belge OCR"
+        }
+      ]
+    },
+    {
+      "id": 503,
+      "name": "3D AYT SÖZ-3",
+      "category": "Genel",
+      "examType": "AYT",
+      "subject": "",
+      "correct": 68,
+      "wrong": 7,
+      "blank": 5,
+      "createdAt": 1773417600000,
+      "track": "SÖZ",
+      "parts": [
+        {
+          "key": "ayt_edeb",
+          "title": "Türk Dili ve Edebiyatı",
+          "questions": 24,
+          "correct": 21,
+          "wrong": 2
+        },
+        {
+          "key": "ayt_tar1",
+          "title": "Tarih-1",
+          "questions": 10,
+          "correct": 9,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_cog1",
+          "title": "Coğrafya-1",
+          "questions": 6,
+          "correct": 5,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_tar2",
+          "title": "Tarih-2",
+          "questions": 11,
+          "correct": 9,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_cog2",
+          "title": "Coğrafya-2",
+          "questions": 11,
+          "correct": 9,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_fels",
+          "title": "Felsefe Grubu",
+          "questions": 12,
+          "correct": 10,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_din",
+          "title": "Din / Ek Felsefe",
+          "questions": 6,
+          "correct": 5,
+          "wrong": 0
+        }
+      ],
+      "publisher": "3D Yayınları",
+      "examDate": 1773360000000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [],
+      "topicOutcomes": []
+    },
+    {
+      "id": 504,
+      "name": "Bilgi Sarmal AYT SÖZ-4",
+      "category": "Genel",
+      "examType": "AYT",
+      "subject": "",
+      "correct": 69,
+      "wrong": 8,
+      "blank": 3,
+      "createdAt": 1773936000000,
+      "track": "SÖZ",
+      "parts": [
+        {
+          "key": "ayt_edeb",
+          "title": "Türk Dili ve Edebiyatı",
+          "questions": 24,
+          "correct": 20,
+          "wrong": 2
+        },
+        {
+          "key": "ayt_tar1",
+          "title": "Tarih-1",
+          "questions": 10,
+          "correct": 9,
+          "wrong": 0
+        },
+        {
+          "key": "ayt_cog1",
+          "title": "Coğrafya-1",
+          "questions": 6,
+          "correct": 5,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_tar2",
+          "title": "Tarih-2",
+          "questions": 11,
+          "correct": 10,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_cog2",
+          "title": "Coğrafya-2",
+          "questions": 11,
+          "correct": 9,
+          "wrong": 2
+        },
+        {
+          "key": "ayt_fels",
+          "title": "Felsefe Grubu",
+          "questions": 12,
+          "correct": 11,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_din",
+          "title": "Din / Ek Felsefe",
+          "questions": 6,
+          "correct": 5,
+          "wrong": 1
+        }
+      ],
+      "publisher": "Bilgi Sarmal",
+      "examDate": 1773878400000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [
+        {
+          "lessonKey": "ayt_edeb",
+          "lessonName": "Türk Dili ve Edebiyatı",
+          "topic": "Divan edebiyatı",
+          "kind": "Yanlış",
+          "count": 2,
+          "reason": "Bilgi eksikliği",
+          "provenance": "Manuel"
+        },
+        {
+          "lessonKey": "ayt_edeb",
+          "lessonName": "Türk Dili ve Edebiyatı",
+          "topic": "Divan edebiyatı",
+          "kind": "Boş",
+          "count": 1,
+          "reason": "Bilgi eksikliği",
+          "provenance": "Manuel"
+        }
+      ],
+      "topicOutcomes": [
+        {
+          "lessonKey": "ayt_edeb",
+          "lessonName": "Türk Dili ve Edebiyatı",
+          "topic": "Şiir bilgisi",
+          "correct": 3,
+          "wrong": 0,
+          "blank": 0,
+          "provenance": "Belge OCR"
+        }
+      ]
+    },
+    {
+      "id": 505,
+      "name": "Özdebir AYT SÖZ-5",
+      "category": "Genel",
+      "examType": "AYT",
+      "subject": "",
+      "correct": 74,
+      "wrong": 6,
+      "blank": 0,
+      "createdAt": 1774454400000,
+      "track": "SÖZ",
+      "parts": [
+        {
+          "key": "ayt_edeb",
+          "title": "Türk Dili ve Edebiyatı",
+          "questions": 24,
+          "correct": 22,
+          "wrong": 2
+        },
+        {
+          "key": "ayt_tar1",
+          "title": "Tarih-1",
+          "questions": 10,
+          "correct": 9,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_cog1",
+          "title": "Coğrafya-1",
+          "questions": 6,
+          "correct": 6,
+          "wrong": 0
+        },
+        {
+          "key": "ayt_tar2",
+          "title": "Tarih-2",
+          "questions": 11,
+          "correct": 10,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_cog2",
+          "title": "Coğrafya-2",
+          "questions": 11,
+          "correct": 10,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_fels",
+          "title": "Felsefe Grubu",
+          "questions": 12,
+          "correct": 11,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_din",
+          "title": "Din / Ek Felsefe",
+          "questions": 6,
+          "correct": 6,
+          "wrong": 0
+        }
+      ],
+      "publisher": "Özdebir",
+      "examDate": 1774396800000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [
+        {
+          "lessonKey": "ayt_edeb",
+          "lessonName": "Türk Dili ve Edebiyatı",
+          "topic": "Divan edebiyatı",
+          "kind": "Yanlış",
+          "count": 1,
+          "reason": "Dikkat hatası",
+          "provenance": "Manuel"
+        }
+      ],
+      "topicOutcomes": []
+    }
+  ],
+  "expected": {
+    "cohortCount": 5,
+    "taggedExamCount": 3,
+    "successesExamCount": 2,
+    "divanTotalLoss": 7.25,
+    "divanLossPerTaggedExam": 2.4166666666666665,
+    "strongTopic": "Şiir bilgisi"
+  }
+}

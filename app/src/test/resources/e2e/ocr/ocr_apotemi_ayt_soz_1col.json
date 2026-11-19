@@ -1,0 +1,76 @@
+{
+  "description": "Apotemi Yayınları AYT SÖZ (80q) 1-column report sheet.",
+  "publisher": "Apotemi",
+  "examType": "AYT",
+  "track": "SÖZ",
+  "layout": "1col",
+  "imageWidth": 1000,
+  "rawText": "APOTEMİ YAYINLARI AYT TG-1 SÖZEL SONUÇ BELGESİ\nTürk Dili ve Edebiyatı 24 21 2\nTarih-1 10 8 1\nCoğrafya-1 6 5 1\nTarih-2 11 9 1\nCoğrafya-2 11 9 2\nFelsefe Grubu 12 10 1\nDin Kültürü 6 5 1\nToplam 80 67 9",
+  "words": [
+    {"value": "APOTEMİ", "centerX": 130, "centerY": 60},
+    {"value": "YAYINLARI", "centerX": 270, "centerY": 60},
+    {"value": "AYT", "centerX": 380, "centerY": 60},
+    {"value": "TG-1", "centerX": 450, "centerY": 60},
+    {"value": "SÖZEL", "centerX": 540, "centerY": 60},
+
+    {"value": "Türk", "centerX": 100, "centerY": 150},
+    {"value": "Dili", "centerX": 165, "centerY": 150},
+    {"value": "ve", "centerX": 210, "centerY": 150},
+    {"value": "Edebiyatı", "centerX": 300, "centerY": 150},
+    {"value": "24", "centerX": 540, "centerY": 150},
+    {"value": "21", "centerX": 680, "centerY": 150},
+    {"value": "2", "centerX": 820, "centerY": 150},
+
+    {"value": "Tarih-1", "centerX": 150, "centerY": 210},
+    {"value": "10", "centerX": 540, "centerY": 210},
+    {"value": "8", "centerX": 680, "centerY": 210},
+    {"value": "1", "centerX": 820, "centerY": 210},
+
+    {"value": "Coğrafya-1", "centerX": 165, "centerY": 270},
+    {"value": "6", "centerX": 540, "centerY": 270},
+    {"value": "5", "centerX": 680, "centerY": 270},
+    {"value": "1", "centerX": 820, "centerY": 270},
+
+    {"value": "Tarih-2", "centerX": 150, "centerY": 330},
+    {"value": "11", "centerX": 540, "centerY": 330},
+    {"value": "9", "centerX": 680, "centerY": 330},
+    {"value": "1", "centerX": 820, "centerY": 330},
+
+    {"value": "Coğrafya-2", "centerX": 165, "centerY": 390},
+    {"value": "11", "centerX": 540, "centerY": 390},
+    {"value": "9", "centerX": 680, "centerY": 390},
+    {"value": "2", "centerX": 820, "centerY": 390},
+
+    {"value": "Felsefe", "centerX": 135, "centerY": 450},
+    {"value": "Grubu", "centerX": 230, "centerY": 450},
+    {"value": "12", "centerX": 540, "centerY": 450},
+    {"value": "10", "centerX": 680, "centerY": 450},
+    {"value": "1", "centerX": 820, "centerY": 450},
+
+    {"value": "Din", "centerX": 120, "centerY": 510},
+    {"value": "Kültürü", "centerX": 210, "centerY": 510},
+    {"value": "6", "centerX": 540, "centerY": 510},
+    {"value": "5", "centerX": 680, "centerY": 510},
+    {"value": "1", "centerX": 820, "centerY": 510}
+  ],
+  "expected": {
+    "examType": "AYT",
+    "track": "SÖZ",
+    "publisher": "Apotemi",
+    "subtestCount": 7,
+    "totalQuestions": 80,
+    "totalCorrect": 67,
+    "totalWrong": 9,
+    "totalBlank": 4,
+    "totalNet": 64.75,
+    "counts": {
+      "ayt_edeb": [21, 2],
+      "ayt_tar1": [8, 1],
+      "ayt_cog1": [5, 1],
+      "ayt_tar2": [9, 1],
+      "ayt_cog2": [9, 2],
+      "ayt_fels": [10, 1],
+      "ayt_din": [5, 1]
+    }
+  }
+}

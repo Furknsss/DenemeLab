@@ -3,6 +3,7 @@ package com.denemelab.preview
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Calendar
 
 /**
  * Optional self-reported study confirmations. No artificial automatic
@@ -66,11 +67,39 @@ object FocusJournal {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(STORAGE_KEY, encode(records)).commit()
 
+    private fun startOfLocalDay(millis: Long): Long {
+        if (millis <= 0L) return 0L
+        return Calendar.getInstance().apply {
+            timeInMillis = millis
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    }
+
+    /**
+     * Finds the first comparable exam recorded after the study completion.
+     * Because examDate is normalized to calendar midnight (00:00:00.000) while
+     * completedAt is wall-clock time (e.g. 14:30), a same-day post-study exam
+     * has examDate <= completedAt but startOfDay(examDate) >= startOfDay(completedAt)
+     * and createdAt >= completedAt.
+     */
     fun nextExamAfter(
         record: FocusCompletion,
         snapshot: AnalysisSnapshot
-    ): ExamRecord? = snapshot.history.firstOrNull {
-        it.examDate > record.completedAt && it.id != record.baselineExamId
+    ): ExamRecord? {
+        val studyDayStart = startOfLocalDay(record.completedAt)
+        val studyUtcDayStart = if (record.completedAt > 0L)
+            record.completedAt - (record.completedAt % 86_400_000L) else 0L
+        val earliestSameDayMidnight = minOf(studyDayStart, studyUtcDayStart)
+        return snapshot.history.firstOrNull { exam ->
+            if (exam.id == record.baselineExamId) return@firstOrNull false
+            if (exam.examDate < record.baselineExamDate) return@firstOrNull false
+            if (exam.examDate > record.completedAt) return@firstOrNull true
+            // Same-day exam where examDate was normalized to midnight (local or UTC)
+            exam.examDate >= earliestSameDayMidnight && exam.createdAt >= record.completedAt
+        }
     }
 
     /** Teacher-inspired but explicitly non-diagnostic suggestions. */

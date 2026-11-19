@@ -21,6 +21,12 @@ object ExamJsonCodec {
                 .put("publisher", exam.publisher).put("examDate", exam.examDate)
                 .put("mood", exam.mood).put("source", exam.source)
                 .put("difficulty", exam.difficulty)
+                .put("durationSeconds", exam.durationSeconds.coerceAtLeast(0))
+            val durations = JSONObject()
+            exam.lessonDurationsSec.forEach { (key, sec) ->
+                if (key.isNotBlank() && sec >= 0) durations.put(key, sec)
+            }
+            record.put("lessonDurationsSec", durations)
             val issues = JSONArray()
             exam.topicIssues.forEach { issue ->
                 issues.put(JSONObject().put("lessonKey", issue.lessonKey)
@@ -83,6 +89,20 @@ object ExamJsonCodec {
                             o.getInt("blank"),o.optString("provenance","Belge OCR"))
                     }.getOrNull()
                 }
+                val durationSeconds = if (record.has("durationSeconds") && !record.isNull("durationSeconds")) {
+                    record.optInt("durationSeconds", 0).coerceAtLeast(0)
+                } else 0
+                val lessonDurations = linkedMapOf<String, Int>()
+                record.optJSONObject("lessonDurationsSec")?.let { durObj ->
+                    val keys = durObj.keys()
+                    while (keys.hasNext()) {
+                        val key = keys.next()
+                        if (key.isNotBlank() && !durObj.isNull(key)) {
+                            val sec = durObj.optInt(key, -1)
+                            if (sec >= 0) lessonDurations[key] = sec
+                        }
+                    }
+                }
                 val exam = ExamRecord(
                     id = record.getLong("id"), name = record.optString("name"),
                     category = record.optString("category", "Genel"),
@@ -102,7 +122,9 @@ object ExamJsonCodec {
                     source = record.optString("source", "Manuel"),
                     topicIssues = issues,
                     topicOutcomes = outcomes,
-                    difficulty = record.optString("difficulty", "Belirtilmedi")
+                    difficulty = record.optString("difficulty", "Belirtilmedi"),
+                    durationSeconds = durationSeconds,
+                    lessonDurationsSec = lessonDurations
                 )
                 // A broken part table must not contaminate analyses.
                 // Do not invent missing parts on legacy totals.

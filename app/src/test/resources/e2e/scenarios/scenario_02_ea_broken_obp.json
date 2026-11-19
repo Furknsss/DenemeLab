@@ -1,0 +1,604 @@
+{
+  "description": "EA student (Mert): 4 TYT + 4 AYT EA exams, diploma 88.0 (OBP 440.0) with brokenObp=true, Ankara Hukuk target.",
+  "exams": [
+    {
+      "id": 301,
+      "name": "Özdebir TYT-1",
+      "category": "Genel",
+      "examType": "TYT",
+      "subject": "",
+      "correct": 85,
+      "wrong": 17,
+      "blank": 18,
+      "createdAt": 1772380800000,
+      "track": "",
+      "parts": [
+        {
+          "key": "tyt_turkce",
+          "title": "Türkçe",
+          "questions": 40,
+          "correct": 32,
+          "wrong": 4
+        },
+        {
+          "key": "tyt_tarih",
+          "title": "Tarih",
+          "questions": 5,
+          "correct": 4,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_cografya",
+          "title": "Coğrafya",
+          "questions": 5,
+          "correct": 4,
+          "wrong": 0
+        },
+        {
+          "key": "tyt_felsefe",
+          "title": "Felsefe",
+          "questions": 5,
+          "correct": 4,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_din",
+          "title": "Din / Ek Felsefe",
+          "questions": 5,
+          "correct": 5,
+          "wrong": 0
+        },
+        {
+          "key": "tyt_mat",
+          "title": "Matematik",
+          "questions": 30,
+          "correct": 21,
+          "wrong": 5
+        },
+        {
+          "key": "tyt_geo",
+          "title": "Geometri",
+          "questions": 10,
+          "correct": 5,
+          "wrong": 2
+        },
+        {
+          "key": "tyt_fizik",
+          "title": "Fizik",
+          "questions": 7,
+          "correct": 3,
+          "wrong": 2
+        },
+        {
+          "key": "tyt_kimya",
+          "title": "Kimya",
+          "questions": 7,
+          "correct": 4,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_biyoloji",
+          "title": "Biyoloji",
+          "questions": 6,
+          "correct": 3,
+          "wrong": 1
+        }
+      ],
+      "publisher": "Özdebir",
+      "examDate": 1772323200000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [],
+      "topicOutcomes": []
+    },
+    {
+      "id": 302,
+      "name": "3D TYT-2",
+      "category": "Genel",
+      "examType": "TYT",
+      "subject": "",
+      "correct": 90,
+      "wrong": 13,
+      "blank": 17,
+      "createdAt": 1773072000000,
+      "track": "",
+      "parts": [
+        {
+          "key": "tyt_turkce",
+          "title": "Türkçe",
+          "questions": 40,
+          "correct": 33,
+          "wrong": 4
+        },
+        {
+          "key": "tyt_tarih",
+          "title": "Tarih",
+          "questions": 5,
+          "correct": 4,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_cografya",
+          "title": "Coğrafya",
+          "questions": 5,
+          "correct": 4,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_felsefe",
+          "title": "Felsefe",
+          "questions": 5,
+          "correct": 4,
+          "wrong": 0
+        },
+        {
+          "key": "tyt_din",
+          "title": "Din / Ek Felsefe",
+          "questions": 5,
+          "correct": 5,
+          "wrong": 0
+        },
+        {
+          "key": "tyt_mat",
+          "title": "Matematik",
+          "questions": 30,
+          "correct": 22,
+          "wrong": 4
+        },
+        {
+          "key": "tyt_geo",
+          "title": "Geometri",
+          "questions": 10,
+          "correct": 6,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_fizik",
+          "title": "Fizik",
+          "questions": 7,
+          "correct": 4,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_kimya",
+          "title": "Kimya",
+          "questions": 7,
+          "correct": 4,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_biyoloji",
+          "title": "Biyoloji",
+          "questions": 6,
+          "correct": 4,
+          "wrong": 0
+        }
+      ],
+      "publisher": "3D Yayınları",
+      "examDate": 1773014400000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [],
+      "topicOutcomes": []
+    },
+    {
+      "id": 303,
+      "name": "Bilgi Sarmal TYT-3",
+      "category": "Genel",
+      "examType": "TYT",
+      "subject": "",
+      "correct": 94,
+      "wrong": 13,
+      "blank": 13,
+      "createdAt": 1773763200000,
+      "track": "",
+      "parts": [
+        {
+          "key": "tyt_turkce",
+          "title": "Türkçe",
+          "questions": 40,
+          "correct": 34,
+          "wrong": 3
+        },
+        {
+          "key": "tyt_tarih",
+          "title": "Tarih",
+          "questions": 5,
+          "correct": 5,
+          "wrong": 0
+        },
+        {
+          "key": "tyt_cografya",
+          "title": "Coğrafya",
+          "questions": 5,
+          "correct": 4,
+          "wrong": 0
+        },
+        {
+          "key": "tyt_felsefe",
+          "title": "Felsefe",
+          "questions": 5,
+          "correct": 4,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_din",
+          "title": "Din / Ek Felsefe",
+          "questions": 5,
+          "correct": 5,
+          "wrong": 0
+        },
+        {
+          "key": "tyt_mat",
+          "title": "Matematik",
+          "questions": 30,
+          "correct": 24,
+          "wrong": 4
+        },
+        {
+          "key": "tyt_geo",
+          "title": "Geometri",
+          "questions": 10,
+          "correct": 6,
+          "wrong": 2
+        },
+        {
+          "key": "tyt_fizik",
+          "title": "Fizik",
+          "questions": 7,
+          "correct": 4,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_kimya",
+          "title": "Kimya",
+          "questions": 7,
+          "correct": 4,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_biyoloji",
+          "title": "Biyoloji",
+          "questions": 6,
+          "correct": 4,
+          "wrong": 1
+        }
+      ],
+      "publisher": "Bilgi Sarmal",
+      "examDate": 1773705600000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [],
+      "topicOutcomes": []
+    },
+    {
+      "id": 304,
+      "name": "Limit TYT-4",
+      "category": "Genel",
+      "examType": "TYT",
+      "subject": "",
+      "correct": 99,
+      "wrong": 12,
+      "blank": 9,
+      "createdAt": 1774454400000,
+      "track": "",
+      "parts": [
+        {
+          "key": "tyt_turkce",
+          "title": "Türkçe",
+          "questions": 40,
+          "correct": 35,
+          "wrong": 3
+        },
+        {
+          "key": "tyt_tarih",
+          "title": "Tarih",
+          "questions": 5,
+          "correct": 5,
+          "wrong": 0
+        },
+        {
+          "key": "tyt_cografya",
+          "title": "Coğrafya",
+          "questions": 5,
+          "correct": 4,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_felsefe",
+          "title": "Felsefe",
+          "questions": 5,
+          "correct": 5,
+          "wrong": 0
+        },
+        {
+          "key": "tyt_din",
+          "title": "Din / Ek Felsefe",
+          "questions": 5,
+          "correct": 5,
+          "wrong": 0
+        },
+        {
+          "key": "tyt_mat",
+          "title": "Matematik",
+          "questions": 30,
+          "correct": 25,
+          "wrong": 3
+        },
+        {
+          "key": "tyt_geo",
+          "title": "Geometri",
+          "questions": 10,
+          "correct": 7,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_fizik",
+          "title": "Fizik",
+          "questions": 7,
+          "correct": 4,
+          "wrong": 2
+        },
+        {
+          "key": "tyt_kimya",
+          "title": "Kimya",
+          "questions": 7,
+          "correct": 5,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_biyoloji",
+          "title": "Biyoloji",
+          "questions": 6,
+          "correct": 4,
+          "wrong": 1
+        }
+      ],
+      "publisher": "Limit Yayınları",
+      "examDate": 1774396800000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [],
+      "topicOutcomes": []
+    },
+    {
+      "id": 401,
+      "name": "Limit AYT EA-1",
+      "category": "Genel",
+      "examType": "AYT",
+      "subject": "",
+      "correct": 57,
+      "wrong": 11,
+      "blank": 12,
+      "createdAt": 1772553600000,
+      "track": "EA",
+      "parts": [
+        {
+          "key": "ayt_mat",
+          "title": "Matematik",
+          "questions": 40,
+          "correct": 26,
+          "wrong": 5
+        },
+        {
+          "key": "ayt_edeb",
+          "title": "Türk Dili ve Edebiyatı",
+          "questions": 24,
+          "correct": 19,
+          "wrong": 3
+        },
+        {
+          "key": "ayt_tar1",
+          "title": "Tarih-1",
+          "questions": 10,
+          "correct": 7,
+          "wrong": 2
+        },
+        {
+          "key": "ayt_cog1",
+          "title": "Coğrafya-1",
+          "questions": 6,
+          "correct": 5,
+          "wrong": 1
+        }
+      ],
+      "publisher": "Limit Yayınları",
+      "examDate": 1772496000000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [],
+      "topicOutcomes": []
+    },
+    {
+      "id": 402,
+      "name": "3D AYT EA-2",
+      "category": "Genel",
+      "examType": "AYT",
+      "subject": "",
+      "correct": 61,
+      "wrong": 8,
+      "blank": 11,
+      "createdAt": 1773244800000,
+      "track": "EA",
+      "parts": [
+        {
+          "key": "ayt_mat",
+          "title": "Matematik",
+          "questions": 40,
+          "correct": 28,
+          "wrong": 4
+        },
+        {
+          "key": "ayt_edeb",
+          "title": "Türk Dili ve Edebiyatı",
+          "questions": 24,
+          "correct": 20,
+          "wrong": 2
+        },
+        {
+          "key": "ayt_tar1",
+          "title": "Tarih-1",
+          "questions": 10,
+          "correct": 8,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_cog1",
+          "title": "Coğrafya-1",
+          "questions": 6,
+          "correct": 5,
+          "wrong": 1
+        }
+      ],
+      "publisher": "3D Yayınları",
+      "examDate": 1773187200000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [],
+      "topicOutcomes": []
+    },
+    {
+      "id": 403,
+      "name": "Bilgi Sarmal AYT EA-3",
+      "category": "Genel",
+      "examType": "AYT",
+      "subject": "",
+      "correct": 64,
+      "wrong": 7,
+      "blank": 9,
+      "createdAt": 1773936000000,
+      "track": "EA",
+      "parts": [
+        {
+          "key": "ayt_mat",
+          "title": "Matematik",
+          "questions": 40,
+          "correct": 30,
+          "wrong": 4
+        },
+        {
+          "key": "ayt_edeb",
+          "title": "Türk Dili ve Edebiyatı",
+          "questions": 24,
+          "correct": 21,
+          "wrong": 2
+        },
+        {
+          "key": "ayt_tar1",
+          "title": "Tarih-1",
+          "questions": 10,
+          "correct": 8,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_cog1",
+          "title": "Coğrafya-1",
+          "questions": 6,
+          "correct": 5,
+          "wrong": 0
+        }
+      ],
+      "publisher": "Bilgi Sarmal",
+      "examDate": 1773878400000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [],
+      "topicOutcomes": []
+    },
+    {
+      "id": 404,
+      "name": "Özdebir AYT EA-4",
+      "category": "Genel",
+      "examType": "AYT",
+      "subject": "",
+      "correct": 68,
+      "wrong": 6,
+      "blank": 6,
+      "createdAt": 1774627200000,
+      "track": "EA",
+      "parts": [
+        {
+          "key": "ayt_mat",
+          "title": "Matematik",
+          "questions": 40,
+          "correct": 32,
+          "wrong": 3
+        },
+        {
+          "key": "ayt_edeb",
+          "title": "Türk Dili ve Edebiyatı",
+          "questions": 24,
+          "correct": 22,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_tar1",
+          "title": "Tarih-1",
+          "questions": 10,
+          "correct": 9,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_cog1",
+          "title": "Coğrafya-1",
+          "questions": 6,
+          "correct": 5,
+          "wrong": 1
+        }
+      ],
+      "publisher": "Özdebir",
+      "examDate": 1774569600000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 0,
+      "lessonDurationsSec": {},
+      "topicIssues": [],
+      "topicOutcomes": []
+    }
+  ],
+  "target": {
+    "university": "ANKARA ÜNİVERSİTESİ",
+    "department": "Hukuk",
+    "targetRank": "3450",
+    "schoolGrade": "88.0",
+    "programCode": 101110212,
+    "universityType": "Devlet",
+    "language": "Türkçe",
+    "scholarship": "Ücretsiz",
+    "scoreType": "EA",
+    "brokenObp": true
+  },
+  "expected": {
+    "obp": 440.0,
+    "normalObpContribution": 52.8,
+    "brokenObpContribution": 26.4,
+    "aytSubjectOrder": [
+      "Matematik",
+      "Türk Dili ve Edebiyatı",
+      "Tarih-1",
+      "Coğrafya-1"
+    ]
+  }
+}

@@ -1,17 +1,26 @@
 package com.denemelab.preview
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
+import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.text.Normalizer
 import java.util.Locale
+import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 
 data class ScannedWord(val value: String, val centerX: Float, val centerY: Float)
 
@@ -21,7 +30,10 @@ data class ReportResult(
     val title: String,
     val warnings: List<String>,
     val rawText: String,
-    val outcomes: List<TopicOutcome> = emptyList()
+    val outcomes: List<TopicOutcome> = emptyList(),
+    val detectedExamType: String = "TYT",
+    val detectedTrack: String = "",
+    val detectedPublisher: String = ""
 ) {
     val foundCount: Int get() = counts.size
 }
@@ -33,73 +45,593 @@ data class ReportResult(
  * all OCR results must be reviewed before save.
  */
 object ExamReportScanner {
-    suspend fun recognize(context: Context, uri: Uri): ReportResult {
+
+    fun uprightWidth(bufferWidth: Int, bufferHeight: Int, rotationDegrees: Int): Int {
+        val rot = ((rotationDegrees % 360) + 360) % 360
+        return if (rot == 90 || rot == 270) {
+            bufferHeight.coerceAtLeast(1)
+        } else {
+            bufferWidth.coerceAtLeast(1)
+        }
+    }
+
+    suspend fun recognize(context: Context, uri: Uri): ReportResult = withContext(Dispatchers.IO) {
+        val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty()
+        if (mime.equals("application/pdf", ignoreCase = true) ||
+            uri.toString().lowercase(Locale.ROOT).endsWith(".pdf")
+        ) {
+            return@withContext recognizePdf(context, uri)
+        }
         val image = InputImage.fromFilePath(context, uri)
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
         try {
-            val text = suspendCancellableCoroutine<Text> { cont ->
-                recognizer.process(image)
-                    .addOnSuccessListener { if (cont.isActive) cont.resume(it) }
-                    .addOnFailureListener { if (cont.isActive) cont.resumeWith(Result.failure(it)) }
-            }
-            val words = text.textBlocks.flatMap { b -> b.lines }.flatMap { l ->
-                l.elements.mapNotNull { e ->
-                    val b = e.boundingBox ?: return@mapNotNull null
-                    ScannedWord(e.text, b.exactCenterX(), b.exactCenterY())
+            val text = processImage(recognizer, image)
+            val words = extractWords(text, yOffset = 0f)
+            val width = uprightWidth(image.width, image.height, image.rotationDegrees)
+            ReportTableParser.parse(text.text, words, width)
+        } finally {
+            recognizer.close()
+        }
+    }
+
+    suspend fun recognizePdf(
+        context: Context,
+        uri: Uri,
+        maxPages: Int = 3
+    ): ReportResult = withContext(Dispatchers.IO) {
+        val pfd = context.contentResolver.openFileDescriptor(uri, "r")
+            ?: throw IOException("PDF dosyası açılamadı.")
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        try {
+            pfd.use { descriptor ->
+                PdfRenderer(descriptor).use { renderer ->
+                    val pageLimit = min(renderer.pageCount, maxPages.coerceIn(1, 10))
+                    if (pageLimit <= 0) {
+                        return@withContext ReportTableParser.parse("", emptyList(), 1200)
+                    }
+                    val pageResults = mutableListOf<ReportResult>()
+                    val combinedRaw = StringBuilder()
+                    val combinedWords = mutableListOf<ScannedWord>()
+                    var referenceWidth = 1600
+                    var yOffset = 0f
+
+                    for (pageIndex in 0 until pageLimit) {
+                        renderer.openPage(pageIndex).use { page ->
+                            val rawW = page.width.coerceAtLeast(1)
+                            val rawH = page.height.coerceAtLeast(1)
+                            val targetW = max(1600, rawW * 2).coerceAtMost(2400)
+                            val scale = targetW.toFloat() / rawW.toFloat()
+                            val targetH = max(1, (rawH * scale).roundToInt())
+                            if (pageIndex == 0) {
+                                referenceWidth = targetW
+                            }
+                            val bitmap = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                            try {
+                                bitmap.eraseColor(Color.WHITE)
+                                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                val input = InputImage.fromBitmap(bitmap, 0)
+                                val text = processImage(recognizer, input)
+                                val pageWords = extractWords(text, yOffset = 0f)
+                                val singlePageResult = ReportTableParser.parse(text.text, pageWords, targetW)
+                                pageResults.add(singlePageResult)
+
+                                if (text.text.isNotBlank()) {
+                                    if (combinedRaw.isNotEmpty()) combinedRaw.append('\n')
+                                    combinedRaw.append(text.text)
+                                }
+                                val widthScale = referenceWidth.toFloat() / targetW.toFloat()
+                                pageWords.forEach { w ->
+                                    combinedWords.add(
+                                        ScannedWord(
+                                            value = w.value,
+                                            centerX = w.centerX * widthScale,
+                                            centerY = w.centerY + yOffset
+                                        )
+                                    )
+                                }
+                                yOffset += targetH + 120f
+                            } finally {
+                                if (!bitmap.isRecycled) bitmap.recycle()
+                            }
+                        }
+                    }
+
+                    val combinedResult = ReportTableParser.parse(
+                        combinedRaw.toString(),
+                        combinedWords,
+                        referenceWidth
+                    )
+                    val allCandidates = pageResults + combinedResult
+                    allCandidates.maxWithOrNull(
+                        compareBy<ReportResult> { it.foundCount }
+                            .thenBy { it.outcomes.size }
+                            .thenBy { it.topics.size }
+                    ) ?: combinedResult
                 }
             }
-            return ReportTableParser.parse(
-                text.text, words, image.width.coerceAtLeast(1)
-            )
-        } finally { recognizer.close() }
+        } finally {
+            recognizer.close()
+        }
     }
+
+    private suspend fun processImage(recognizer: TextRecognizer, image: InputImage): Text =
+        suspendCancellableCoroutine { cont ->
+            recognizer.process(image)
+                .addOnSuccessListener { if (cont.isActive) cont.resume(it) }
+                .addOnFailureListener { if (cont.isActive) cont.resumeWith(Result.failure(it)) }
+        }
+
+    private fun extractWords(text: Text, yOffset: Float): List<ScannedWord> =
+        text.textBlocks.flatMap { b -> b.lines }.flatMap { l ->
+            l.elements.mapNotNull { e ->
+                val box = e.boundingBox ?: return@mapNotNull null
+                ScannedWord(e.text, box.exactCenterX(), box.exactCenterY() + yOffset)
+            }
+        }
 }
 
-/** Offline, deterministic interpretation of a 3D-style TYT report sheet. */
+/**
+ * Offline, deterministic interpretation of multi-publisher YKS (TYT / AYT / YDT) report sheets.
+ * Supports 1-column and 2-column table layouts, TYT 10-subtest and 4-group tables,
+ * AYT SAY/EA/SÖZ, and YDT 80-question tables.
+ */
 object ReportTableParser {
     private val normLocale = Locale.forLanguageTag("tr-TR")
-    private fun normalize(s: String): String = Normalizer.normalize(
+
+    fun normalize(s: String): String = Normalizer.normalize(
         s.lowercase(normLocale).replace('ı', 'i'), Normalizer.Form.NFD
     ).replace(Regex("[\\u0300-\\u036f]"), "")
         .replace(Regex("[^a-z0-9]+"), " ").trim()
+        .replace(Regex("\\s+"), " ")
 
-    private data class Alias(val key: String, val label: String, val questions: Int, val names: List<String>)
-    private val aliases = listOf(
-        Alias("tyt_turkce", "Türkçe", 40, listOf("turkce")),
-        Alias("tyt_tarih", "Tarih", 5, listOf("tarih 1","tarih")),
-        Alias("tyt_cografya", "Coğrafya", 5, listOf("cografya 1","cografya")),
-        Alias("tyt_felsefe", "Felsefe", 5, listOf("felsefe")),
-        Alias("tyt_din", "Din / Ek Felsefe", 5, listOf("din kul ve ahl bil", "din kul", "din kulturu")),
-        Alias("tyt_mat", "Matematik", 30, listOf("matematik 1","matematik i")),
-        Alias("tyt_geo", "Geometri", 10, listOf("geometri")),
-        Alias("tyt_fizik", "Fizik", 7, listOf("fizik")),
-        Alias("tyt_kimya", "Kimya", 7, listOf("kimya")),
-        Alias("tyt_biyoloji", "Biyoloji", 6, listOf("biyoloji"))
+    private data class Alias(
+        val key: String,
+        val label: String,
+        val questions: Int,
+        val names: List<String>
     )
+
+    private val tytDetailedAliases = listOf(
+        Alias("tyt_turkce", "Türkçe", 40, listOf("tyt turkce", "turkce")),
+        Alias("tyt_tarih", "Tarih", 5, listOf("tyt tarih", "tarih 1", "tarih i", "tarih")),
+        Alias("tyt_cografya", "Coğrafya", 5, listOf("tyt cografya", "cografya 1", "cografya i", "cografya")),
+        Alias("tyt_felsefe", "Felsefe", 5, listOf("tyt felsefe", "felsefe")),
+        Alias("tyt_din", "Din / Ek Felsefe", 5, listOf("din kul ve ahl bil", "din kulturu ve ahlak bilgisi", "din kul", "din kulturu", "din")),
+        Alias("tyt_mat", "Matematik", 30, listOf("temel matematik 1", "matematik 1", "matematik i", "tyt matematik", "matematik")),
+        Alias("tyt_geo", "Geometri", 10, listOf("tyt geometri", "geometri 1", "geometri")),
+        Alias("tyt_fizik", "Fizik", 7, listOf("tyt fizik", "fizik 1", "fizik")),
+        Alias("tyt_kimya", "Kimya", 7, listOf("tyt kimya", "kimya 1", "kimya")),
+        Alias("tyt_biyoloji", "Biyoloji", 6, listOf("tyt biyoloji", "biyoloji 1", "biyoloji"))
+    )
+
+    private val tytFourGroupAliases = listOf(
+        Alias("tyt_turkce", "Türkçe", 40, listOf("tyt turkce", "turkce")),
+        Alias("tyt_sosyal", "Sosyal Bilimler", 20, listOf("tyt sosyal bilimler", "sosyal bilimler", "tyt sosyal", "sosyal")),
+        Alias("tyt_matematik", "Temel Matematik", 40, listOf("tyt temel matematik", "temel matematik", "tyt matematik", "matematik")),
+        Alias("tyt_fen", "Fen Bilimleri", 20, listOf("tyt fen bilimleri", "fen bilimleri", "tyt fen", "fen"))
+    )
+
+    private val aytSayAliases = listOf(
+        Alias("ayt_mat", "Matematik", 40, listOf("ayt matematik", "matematik 2", "matematik ii", "ileri matematik", "matematik")),
+        Alias("ayt_fiz", "Fizik", 14, listOf("ayt fizik", "fizik 2", "fizik ii", "fizik")),
+        Alias("ayt_kim", "Kimya", 13, listOf("ayt kimya", "kimya 2", "kimya ii", "kimya")),
+        Alias("ayt_biy", "Biyoloji", 13, listOf("ayt biyoloji", "biyoloji 2", "biyoloji ii", "biyoloji"))
+    )
+
+    private val aytEaAliases = listOf(
+        Alias("ayt_mat", "Matematik", 40, listOf("ayt matematik", "matematik 2", "matematik ii", "ileri matematik", "matematik")),
+        Alias("ayt_edeb", "Türk Dili ve Edebiyatı", 24, listOf("ayt turk dili ve edebiyati", "turk dili ve edebiyati", "turk dili edebiyati", "edebiyat")),
+        Alias("ayt_tar1", "Tarih-1", 10, listOf("ayt tarih 1", "tarih 1", "tarih i", "tarih")),
+        Alias("ayt_cog1", "Coğrafya-1", 6, listOf("ayt cografya 1", "cografya 1", "cografya i", "cografya"))
+    )
+
+    private val aytSozAliases = listOf(
+        Alias("ayt_edeb", "Türk Dili ve Edebiyatı", 24, listOf("ayt turk dili ve edebiyati", "turk dili ve edebiyati", "turk dili edebiyati", "edebiyat")),
+        Alias("ayt_tar1", "Tarih-1", 10, listOf("ayt tarih 1", "tarih 1", "tarih i")),
+        Alias("ayt_cog1", "Coğrafya-1", 6, listOf("ayt cografya 1", "cografya 1", "cografya i")),
+        Alias("ayt_tar2", "Tarih-2", 11, listOf("ayt tarih 2", "tarih 2", "tarih ii")),
+        Alias("ayt_cog2", "Coğrafya-2", 11, listOf("ayt cografya 2", "cografya 2", "cografya ii")),
+        Alias("ayt_fels", "Felsefe Grubu", 12, listOf("ayt felsefe grubu", "felsefe grubu", "felsefe")),
+        Alias("ayt_din", "Din / Ek Felsefe", 6, listOf("ayt din kulturu", "din kul ve ahl bil", "din kulturu ve ahlak bilgisi", "din kulturu", "din kul", "din"))
+    )
+
+    private val ydtAliases = listOf(
+        Alias("ydt_dil", "Yabancı Dil (YDT)", 80, listOf("yabanci dil ydt", "yabanci dil ingilizce", "yabanci dil", "ydt ingilizce", "ingilizce ydt", "ingilizce", "ydt", "dil"))
+    )
+
+    private data class PublisherRule(val displayName: String, val tokens: List<String>, val allowYayinlariSuffix: Boolean)
+
+    private val publisherRules = listOf(
+        PublisherRule("3D", listOf("3d yayinlari", "3d"), allowYayinlariSuffix = true),
+        PublisherRule("345", listOf("345 yayinlari", "ucdortbes", "uc dort bes", "3 4 5", "345"), allowYayinlariSuffix = true),
+        PublisherRule("Özdebir", listOf("ozdebir"), allowYayinlariSuffix = false),
+        PublisherRule("Bilgi Sarmal", listOf("bilgi sarmal", "bilgisarmal"), allowYayinlariSuffix = false),
+        PublisherRule("Apotemi", listOf("apotemi"), allowYayinlariSuffix = false),
+        PublisherRule("Limit", listOf("limit yayinlari", "limit"), allowYayinlariSuffix = true),
+        PublisherRule("Palme", listOf("palme"), allowYayinlariSuffix = false),
+        PublisherRule("TÖDER", listOf("toder"), allowYayinlariSuffix = false),
+        PublisherRule("Toprak", listOf("toprak"), allowYayinlariSuffix = false),
+        PublisherRule("Acil", listOf("acil yayinlari", "acil"), allowYayinlariSuffix = false),
+        PublisherRule("Orijinal", listOf("orijinal"), allowYayinlariSuffix = false),
+        PublisherRule("Paraf", listOf("paraf"), allowYayinlariSuffix = false),
+        PublisherRule("Hız ve Renk", listOf("hiz ve renk"), allowYayinlariSuffix = false),
+        PublisherRule("Aydın", listOf("aydin yayinlari", "aydin"), allowYayinlariSuffix = false),
+        PublisherRule("Krallar Karması", listOf("krallar karmasi"), allowYayinlariSuffix = false),
+        PublisherRule("EİS", listOf("eis yayinlari", "eis"), allowYayinlariSuffix = false),
+        PublisherRule("Endemik", listOf("endemik"), allowYayinlariSuffix = false),
+        PublisherRule("Çap", listOf("cap yayinlari", "cap"), allowYayinlariSuffix = false),
+        PublisherRule("Barış", listOf("baris yayinlari", "baris"), allowYayinlariSuffix = false),
+        PublisherRule("Metin", listOf("metin yayinlari", "metin"), allowYayinlariSuffix = false)
+    )
+
     private val numbers = Regex("(\\d{1,3})\\s+(\\d{1,3})\\s+(\\d{1,3})(?:\\s|$)")
-    private val topicNumbers = Regex("\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(\\d{1,2})\\s+(\\d{1,3})\\s*$")
+    private val topicNumbers = Regex("\\s+(\\d{1,3})\\s+(\\d{1,3})\\s+(\\d{1,3})\\s+(\\d{1,3})\\s*$")
+
+    private fun sanitizeOcrDigits(input: String): String =
+        input
+            .replace(Regex("(?<=\\d)[oO]|(?<=\\s)[oO](?=\\d)|(?<=\\s)[oO](?=\\s+\\d)|(?<=\\d\\s)[oO](?=\\s|$)"), "0")
+            .replace(Regex("(?<=\\d)[lI](?=\\d|\\s|$)"), "1")
+
+    /**
+     * Converts a TYT 4-group count map (`tyt_turkce`, `tyt_sosyal`, `tyt_matematik`, `tyt_fen`)
+     * into the 10-subtest entry schema used by `ExamEntryV3` while preserving exact total
+     * correct, wrong, blank, and net counts.
+     */
+    fun expandTytFourGroupToDetailed(counts: Map<String, Pair<Int, Int>>): Map<String, Pair<Int, Int>> {
+        if (counts.keys.all { it in tytDetailedAliases.map(Alias::key) } && counts.size == 10) {
+            return counts
+        }
+        val out = linkedMapOf<String, Pair<Int, Int>>()
+        out["tyt_turkce"] = counts["tyt_turkce"] ?: (0 to 0)
+
+        fun distribute(totalC: Int, totalW: Int, targets: List<Pair<String, Int>>) {
+            var remC = totalC.coerceAtLeast(0)
+            var remW = totalW.coerceAtLeast(0)
+            for ((key, cap) in targets) {
+                val c = min(remC, cap)
+                remC -= c
+                val w = min(remW, (cap - c).coerceAtLeast(0))
+                remW -= w
+                out[key] = c to w
+            }
+        }
+
+        if ("tyt_sosyal" in counts) {
+            val (c, w) = counts.getValue("tyt_sosyal")
+            distribute(
+                c, w,
+                listOf("tyt_tarih" to 5, "tyt_cografya" to 5, "tyt_felsefe" to 5, "tyt_din" to 5)
+            )
+        } else {
+            for (k in listOf("tyt_tarih", "tyt_cografya", "tyt_felsefe", "tyt_din")) {
+                out[k] = counts[k] ?: (0 to 0)
+            }
+        }
+
+        if ("tyt_matematik" in counts) {
+            val (c, w) = counts.getValue("tyt_matematik")
+            distribute(c, w, listOf("tyt_mat" to 30, "tyt_geo" to 10))
+        } else {
+            for (k in listOf("tyt_mat", "tyt_geo")) {
+                out[k] = counts[k] ?: (0 to 0)
+            }
+        }
+
+        if ("tyt_fen" in counts) {
+            val (c, w) = counts.getValue("tyt_fen")
+            distribute(c, w, listOf("tyt_fizik" to 7, "tyt_kimya" to 7, "tyt_biyoloji" to 6))
+        } else {
+            for (k in listOf("tyt_fizik", "tyt_kimya", "tyt_biyoloji")) {
+                out[k] = counts[k] ?: (0 to 0)
+            }
+        }
+        return out
+    }
 
     /**
      * Testing accepts text without layout. Real scanner additionally creates
      * coordinate-grouped rows to reconstruct table cells recognized separately.
      */
     fun parse(raw: String, words: List<ScannedWord> = emptyList(), imageWidth: Int = 1000): ReportResult {
-        val fromImage = if (words.isEmpty()) emptyList() else groupedLines(words, imageWidth)
-        val left = if (fromImage.isNotEmpty())
-            fromImage.filter { it.second < imageWidth * 0.505f }.map { it.first }
-        else raw.lines()
-        val right = if (fromImage.isNotEmpty())
-            fromImage.filter { it.second >= imageWidth * 0.505f }.map { it.first }
-        else raw.lines()
+        val safeWidth = imageWidth.coerceAtLeast(1)
+        val isTwoCol = words.isNotEmpty() && isTwoColumnLayout(words, safeWidth)
 
+        val left: List<String>
+        val right: List<String>
+        if (words.isEmpty()) {
+            val rawLines = raw.lines()
+            left = rawLines
+            right = rawLines
+        } else if (isTwoCol) {
+            val splitX = safeWidth * 0.505f
+            left = clusterLines(words.filter { it.centerX < splitX }, safeWidth)
+            right = clusterLines(words.filter { it.centerX >= splitX }, safeWidth)
+        } else {
+            val fullLines = clusterLines(words, safeWidth)
+            left = fullLines
+            right = fullLines
+        }
+
+        val allLinesForMeta = (raw.lines() + left + right).filter { it.isNotBlank() }
+        val fullNormalized = normalize(allLinesForMeta.joinToString(" "))
+
+        val detectedPublisher = detectPublisher(fullNormalized)
+        val (detectedExamType, detectedTrack, activeAliases) = selectSchema(fullNormalized, left)
+
+        val counts = parseSubjectCounts(left, activeAliases, detectedExamType)
+
+        val title = extractTitle(raw, allLinesForMeta, detectedExamType, detectedPublisher)
+
+        val warnings = mutableListOf<String>()
+        if (counts.size != activeAliases.size) {
+            warnings.add("${activeAliases.size - counts.size} alt ders güvenle okunamadı; kaydetmeden önce elle kontrol et.")
+        }
+        if (raw.isBlank() && words.isEmpty()) {
+            warnings.add("Belgeden yazı okunamadı.")
+        }
+
+        val topicIssues = mutableListOf<ExamTopicIssue>()
+        val outcomeCandidates = mutableListOf<TopicOutcome>()
+        var current = ""
+
+        for (rawLine in right) {
+            val line = sanitizeOcrDigits(rawLine)
+            val lowered = normalize(line)
+            val switched = matchTopicHeader(lowered, detectedExamType)
+            if (switched != null) {
+                current = switched
+                continue
+            }
+            if (current.isEmpty()) continue
+            val m = topicNumbers.find(line) ?: continue
+            val questionCount = m.groupValues[1].toIntOrNull() ?: continue
+            val correctCount = m.groupValues[2].toIntOrNull() ?: continue
+            val wrongCount = m.groupValues[3].toIntOrNull() ?: continue
+            val blankCount = questionCount - correctCount - wrongCount
+            val topic = line.substring(0, m.range.first).trim().trim('-', '·', '.')
+            val alias = activeAliases.firstOrNull { it.key == current } ?: continue
+            if (topic.length < 3 || topic.length > 175 ||
+                questionCount !in 1..alias.questions ||
+                correctCount < 0 || wrongCount < 0 || blankCount < 0
+            ) continue
+            val titleForLesson = alias.label
+            outcomeCandidates.add(
+                TopicOutcome(
+                    current, titleForLesson, topic, correctCount, wrongCount, blankCount
+                )
+            )
+            if (wrongCount > 0) {
+                topicIssues.add(
+                    ExamTopicIssue(
+                        current, titleForLesson, topic, "Yanlış", wrongCount, "Belirtilmedi", "Belge OCR"
+                    )
+                )
+            }
+            if (blankCount > 0) {
+                topicIssues.add(
+                    ExamTopicIssue(
+                        current, titleForLesson, topic, "Boş", blankCount, "Belirtilmedi", "Belge OCR"
+                    )
+                )
+            }
+        }
+
+        // Deduplicate & bound topicIssues so they never inflate actual exam counts.
+        val validTopics = topicIssues.groupBy { it.lessonKey }.flatMap { (key, candidates) ->
+            val pair = counts[key] ?: return@flatMap emptyList()
+            val alias = activeAliases.firstOrNull { it.key == key } ?: return@flatMap emptyList()
+            val wrongLimit = pair.second
+            val blankLimit = alias.questions - pair.first - pair.second
+            var wrongUsed = 0
+            var blankUsed = 0
+            val seenIssue = mutableSetOf<String>()
+            candidates.filter { issue ->
+                val issueIdentity = "${issue.kind}|${TopicAnalyticsV3.identity(key, issue.topic)}"
+                if (!seenIssue.add(issueIdentity)) {
+                    false
+                } else if (issue.kind == "Yanlış" && wrongUsed + issue.count <= wrongLimit) {
+                    wrongUsed += issue.count
+                    true
+                } else if (issue.kind == "Boş" && blankUsed + issue.count <= blankLimit) {
+                    blankUsed += issue.count
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+        if (validTopics.size < topicIssues.size) {
+            warnings.add("Bazı konu satırları belirsiz olduğu için alınmadı; konuları kontrol et.")
+        }
+
+        // Only keep non-overlapping topic observations which can fit inside
+        // the verified subject totals. Unknown OCR rows are not proof of success.
+        val acceptedOutcomes = mutableListOf<TopicOutcome>()
+        for ((key, candidates) in outcomeCandidates.groupBy { it.lessonKey }) {
+            val totals = counts[key] ?: continue
+            val alias = activeAliases.firstOrNull { it.key == key } ?: continue
+            var usedCorrect = 0
+            var usedWrong = 0
+            var usedBlank = 0
+            val seen = mutableSetOf<String>()
+            for (candidate in candidates) {
+                val normalized = TopicAnalyticsV3.identity(key, candidate.topic)
+                if (!seen.add(normalized)) continue
+                if (usedCorrect + candidate.correct > totals.first ||
+                    usedWrong + candidate.wrong > totals.second ||
+                    usedBlank + candidate.blank > alias.questions - totals.first - totals.second
+                ) continue
+                acceptedOutcomes.add(candidate)
+                usedCorrect += candidate.correct
+                usedWrong += candidate.wrong
+                usedBlank += candidate.blank
+            }
+        }
+        if (acceptedOutcomes.size < outcomeCandidates.size) {
+            warnings.add("Bazı kazanım satırları çakıştığı için başarı verisine eklenmedi.")
+        }
+
+        return ReportResult(
+            counts = counts,
+            topics = validTopics,
+            title = title,
+            warnings = warnings,
+            rawText = raw,
+            outcomes = acceptedOutcomes,
+            detectedExamType = detectedExamType,
+            detectedTrack = detectedTrack,
+            detectedPublisher = detectedPublisher
+        )
+    }
+
+    private fun isTwoColumnLayout(words: List<ScannedWord>, width: Int): Boolean {
+        val splitX = width * 0.505f
+        val leftWords = words.filter { it.centerX < splitX }
+        val rightWords = words.filter { it.centerX >= splitX }
+        if (leftWords.isEmpty() || rightWords.isEmpty()) return false
+
+        // In a 2-column report sheet, the left half already contains both lesson names AND their numbers,
+        // while the right half starts with alphabetic topic/header words (not just numbers for the left column).
+        val leftLines = clusterLines(leftWords, width)
+        val leftHasCompleteSubjectRows = leftLines.any { line ->
+            val norm = normalize( sanitizeOcrDigits(line) )
+            numbers.containsMatchIn(norm)
+        }
+        val rightHasAlphabeticWords = rightWords.any { word ->
+            normalize(word.value).any { it in 'a'..'z' }
+        }
+        return leftHasCompleteSubjectRows && rightHasAlphabeticWords
+    }
+
+    private fun clusterLines(subset: List<ScannedWord>, width: Int): List<String> {
+        val tolerance = max(5f, width * 0.009f)
+        val clusters = mutableListOf<MutableList<ScannedWord>>()
+        subset.sortedBy { it.centerY }.forEach { word ->
+            val last = clusters.lastOrNull()
+            if (last != null && abs(last.map { it.centerY }.average() - word.centerY) <= tolerance) {
+                last.add(word)
+            } else {
+                clusters.add(mutableListOf(word))
+            }
+        }
+        return clusters.map { group ->
+            group.sortedBy { it.centerX }.joinToString(" ") { it.value }
+        }
+    }
+
+    private fun detectPublisher(fullNormalized: String): String {
+        val words = fullNormalized.split(" ").filter { it.isNotBlank() }
+        for (rule in publisherRules) {
+            for (token in rule.tokens) {
+                val tokenParts = token.split(" ")
+                val matchIndex = findSubsequence(words, tokenParts)
+                if (matchIndex >= 0) {
+                    if (rule.allowYayinlariSuffix) {
+                        val nextWord = words.getOrNull(matchIndex + tokenParts.size)
+                        if (nextWord == "yayinlari" || token.endsWith("yayinlari")) {
+                            return "${rule.displayName} Yayınları"
+                        }
+                    }
+                    return rule.displayName
+                }
+            }
+        }
+        return ""
+    }
+
+    private fun findSubsequence(words: List<String>, target: List<String>): Int {
+        if (target.isEmpty() || words.size < target.size) return -1
+        for (i in 0..(words.size - target.size)) {
+            var ok = true
+            for (j in target.indices) {
+                if (words[i + j] != target[j]) {
+                    ok = false
+                    break
+                }
+            }
+            if (ok) return i
+        }
+        return -1
+    }
+
+    private fun selectSchema(
+        fullNormalized: String,
+        leftLines: List<String>
+    ): Triple<String, String, List<Alias>> {
+        val padded = " $fullNormalized "
+        val hasYdtToken = padded.contains(" ydt ") || padded.contains(" yabanci dil ")
+        val hasAytToken = padded.contains(" ayt ") ||
+            padded.contains(" sayisal ") ||
+            padded.contains(" esit agirlik ") ||
+            padded.contains(" sozel ") ||
+            padded.contains(" turk dili ve edebiyati ") ||
+            padded.contains(" felsefe grubu ")
+
+        if (hasYdtToken) {
+            val ydtCounts = parseSubjectCounts(leftLines, ydtAliases, "YDT")
+            if (ydtCounts.isNotEmpty()) {
+                return Triple("YDT", "", ydtAliases)
+            }
+        }
+
+        if (hasAytToken) {
+            val sayCounts = parseSubjectCounts(leftLines, aytSayAliases, "AYT")
+            val eaCounts = parseSubjectCounts(leftLines, aytEaAliases, "AYT")
+            val sozCounts = parseSubjectCounts(leftLines, aytSozAliases, "AYT")
+
+            val explicitTrack = when {
+                padded.contains(" sayisal ") -> "SAY"
+                padded.contains(" esit agirlik ") -> "EA"
+                padded.contains(" sozel ") -> "SÖZ"
+                else -> ""
+            }
+            return when (explicitTrack) {
+                "SAY" -> Triple("AYT", "SAY", aytSayAliases)
+                "EA" -> Triple("AYT", "EA", aytEaAliases)
+                "SÖZ" -> Triple("AYT", "SÖZ", aytSozAliases)
+                else -> {
+                    when {
+                        sozCounts.size >= 5 -> Triple("AYT", "SÖZ", aytSozAliases)
+                        eaCounts.size > sayCounts.size && ("ayt_edeb" in eaCounts) -> Triple("AYT", "EA", aytEaAliases)
+                        sayCounts.isNotEmpty() -> Triple("AYT", "SAY", aytSayAliases)
+                        eaCounts.isNotEmpty() -> Triple("AYT", "EA", aytEaAliases)
+                        else -> Triple("AYT", "SÖZ", aytSozAliases)
+                    }
+                }
+            }
+        }
+
+        val detailedCounts = parseSubjectCounts(leftLines, tytDetailedAliases, "TYT")
+        val fourGroupCounts = parseSubjectCounts(leftLines, tytFourGroupAliases, "TYT")
+        val hasFourGroupDistinct = ("tyt_sosyal" in fourGroupCounts || "tyt_matematik" in fourGroupCounts || "tyt_fen" in fourGroupCounts)
+        return if (hasFourGroupDistinct && detailedCounts.size < 5) {
+            Triple("TYT", "", tytFourGroupAliases)
+        } else {
+            Triple("TYT", "", tytDetailedAliases)
+        }
+    }
+
+    private fun parseSubjectCounts(
+        lines: List<String>,
+        aliases: List<Alias>,
+        examType: String
+    ): LinkedHashMap<String, Pair<Int, Int>> {
+        val isFourGroupTyt = examType == "TYT" && aliases.any { it.key == "tyt_sosyal" }
         val counts = linkedMapOf<String, Pair<Int, Int>>()
-        for (line in left) {
-            val normalized = normalize(line)
-            // Avoid summary rows, headings and the non-attempted optional
-            // philosophy test which is not added to the required 120.
+        for (rawLine in lines) {
+            val normalized = normalize(sanitizeOcrDigits(rawLine))
+            if (normalized.isBlank()) continue
             if (normalized.contains("sec meli") || normalized.contains("secmeli")) continue
-            if (normalized.startsWith("tyt ") || normalized.startsWith("toplam")) continue
+            if (normalized.startsWith("toplam") || normalized.startsWith("tyt toplam") || normalized.startsWith("ayt toplam") || normalized.startsWith("ydt toplam")) continue
+            if (examType == "TYT" && !isFourGroupTyt) {
+                // In 10-subtest TYT reports, "TYT Sosyal 20...", "TYT Matematik 40...", "TYT Fen 20..." are subtotal rows
+                if (normalized.startsWith("tyt sosyal") ||
+                    normalized.startsWith("tyt matematik") ||
+                    normalized.startsWith("tyt fen")
+                ) continue
+            }
             for (alias in aliases) {
+                if (counts.containsKey(alias.key)) continue
                 val starts = alias.names.firstOrNull {
                     normalized == it || normalized.startsWith("$it ")
                 } ?: continue
@@ -114,116 +646,65 @@ object ReportTableParser {
                 }
             }
         }
-        val title = raw.lines().firstOrNull {
-            it.contains("TYT", true) && (it.contains("TG", true) || it.contains("SAYI", true))
-        }?.trim()?.take(90).orEmpty()
-
-        val warnings = mutableListOf<String>()
-        if (counts.size != aliases.size)
-            warnings.add("${aliases.size - counts.size} alt ders güvenle okunamadı; kaydetmeden önce elle kontrol et.")
-        if (raw.isBlank() && fromImage.isEmpty()) warnings.add("Belgeden yazı okunamadı.")
-        val topicIssues = mutableListOf<ExamTopicIssue>()
-        val outcomeCandidates = mutableListOf<TopicOutcome>()
-        var current = ""
-        for (line in right) {
-            val lowered = normalize(line)
-            when {
-                lowered.startsWith("tyt turkce") -> { current = "tyt_turkce"; continue }
-                lowered.startsWith("tyt sosyal") -> { current = ""; continue }
-                lowered.startsWith("tyt matematik") -> { current = ""; continue }
-                lowered.startsWith("tyt fen") -> { current = ""; continue }
-                lowered.startsWith("tarih 1") -> { current = "tyt_tarih"; continue }
-                lowered.startsWith("cografya 1") -> { current = "tyt_cografya"; continue }
-                lowered.startsWith("felsefe secmeli") -> { current = ""; continue }
-                lowered == "felsefe" -> { current = "tyt_felsefe"; continue }
-                lowered.startsWith("din kul") -> { current = "tyt_din"; continue }
-                lowered.startsWith("matematik 1") -> { current = "tyt_mat"; continue }
-                lowered == "geometri" -> { current = "tyt_geo"; continue }
-                lowered == "fizik" -> { current = "tyt_fizik"; continue }
-                lowered == "kimya" -> { current = "tyt_kimya"; continue }
-                lowered == "biyoloji" -> { current = "tyt_biyoloji"; continue }
-            }
-            if (current.isEmpty()) continue
-            val m = topicNumbers.find(line) ?: continue
-            val questionCount = m.groupValues[1].toIntOrNull() ?: continue
-            val correctCount = m.groupValues[2].toIntOrNull() ?: continue
-            val wrongCount = m.groupValues[3].toIntOrNull() ?: continue
-            val blankCount = questionCount - correctCount - wrongCount
-            val topic = line.substring(0, m.range.first).trim().trim('-', '·', '.')
-            if (topic.length < 4 || topic.length > 175 ||
-                questionCount !in 1..15 || blankCount < 0) continue
-            val titleForLesson = aliases.firstOrNull { it.key == current }?.label ?: continue
-            outcomeCandidates.add(TopicOutcome(
-                current, titleForLesson, topic, correctCount, wrongCount, blankCount))
-            if (wrongCount > 0) topicIssues.add(ExamTopicIssue(
-                current, titleForLesson, topic, "Yanlış", wrongCount, "Belirtilmedi", "Belge OCR"))
-            if (blankCount > 0) topicIssues.add(ExamTopicIssue(
-                current, titleForLesson, topic, "Boş", blankCount, "Belirtilmedi", "Belge OCR"))
-        }
-        // A result sheet may have overlapping, duplicated or incorrectly
-        // recognized topic rows. Never let them inflate actual exam counts.
-        val validTopics = topicIssues.groupBy { it.lessonKey }.flatMap { (key, candidates) ->
-            val pair = counts[key] ?: return@flatMap emptyList()
-            val alias = aliases.first { it.key == key }
-            val wrongLimit = pair.second
-            val blankLimit = alias.questions - pair.first - pair.second
-            var wrongUsed = 0
-            var blankUsed = 0
-            candidates.filter { issue ->
-                if (issue.kind == "Yanlış" && wrongUsed + issue.count <= wrongLimit) {
-                    wrongUsed += issue.count; true
-                } else if (issue.kind == "Boş" && blankUsed + issue.count <= blankLimit) {
-                    blankUsed += issue.count; true
-                } else false
-            }
-        }
-        if (validTopics.size < topicIssues.size)
-            warnings.add("Bazı konu satırları belirsiz olduğu için alınmadı; konuları kontrol et.")
-        // Only keep non-overlapping topic observations which can fit inside
-        // the verified subject totals. Unknown OCR rows are not proof of success.
-        val acceptedOutcomes = mutableListOf<TopicOutcome>()
-        for ((key, candidates) in outcomeCandidates.groupBy { it.lessonKey }) {
-            val totals = counts[key] ?: continue
-            val alias = aliases.first { it.key == key }
-            var usedCorrect = 0
-            var usedWrong = 0
-            var usedBlank = 0
-            val seen = mutableSetOf<String>()
-            for (candidate in candidates) {
-                val normalized = TopicAnalyticsV3.identity(key, candidate.topic)
-                if (!seen.add(normalized)) continue
-                if (usedCorrect + candidate.correct > totals.first ||
-                    usedWrong + candidate.wrong > totals.second ||
-                    usedBlank + candidate.blank >
-                        alias.questions - totals.first - totals.second) continue
-                acceptedOutcomes.add(candidate)
-                usedCorrect += candidate.correct
-                usedWrong += candidate.wrong
-                usedBlank += candidate.blank
-            }
-        }
-        if (acceptedOutcomes.size < outcomeCandidates.size)
-            warnings.add("Bazı kazanım satırları çakıştığı için başarı verisine eklenmedi.")
-        return ReportResult(counts, validTopics, title, warnings, raw, acceptedOutcomes)
+        return counts
     }
 
-    /** Regroup OCR words by source-image y. Preserve x order in tabular rows. */
-    private fun groupedLines(words: List<ScannedWord>, width: Int): List<Pair<String, Float>> {
-        val tolerance = max(5f, width * 0.009f)
-        fun grouped(subset: List<ScannedWord>): List<Pair<String, Float>> {
-            val clusters = mutableListOf<MutableList<ScannedWord>>()
-            subset.sortedBy { it.centerY }.forEach { word ->
-                val last = clusters.lastOrNull()
-                if (last != null && abs(last.map { it.centerY }.average() - word.centerY) <= tolerance)
-                    last.add(word)
-                else clusters.add(mutableListOf(word))
+    private fun matchTopicHeader(lowered: String, examType: String): String? {
+        if (lowered.isBlank()) return null
+        if (lowered.contains("secmeli") || lowered.contains("sec meli")) return ""
+        return when (examType) {
+            "TYT" -> when {
+                lowered == "tyt turkce" || lowered == "turkce" -> "tyt_turkce"
+                lowered == "tyt sosyal" || lowered == "sosyal bilimler" -> ""
+                lowered == "tyt matematik" || lowered == "temel matematik" -> ""
+                lowered == "tyt fen" || lowered == "fen bilimleri" -> ""
+                lowered == "tarih 1" || lowered == "tarih" || lowered == "tyt tarih" -> "tyt_tarih"
+                lowered == "cografya 1" || lowered == "cografya" || lowered == "tyt cografya" -> "tyt_cografya"
+                lowered == "felsefe" || lowered == "tyt felsefe" -> "tyt_felsefe"
+                lowered.startsWith("din kul") || lowered == "din kulturu" || lowered == "tyt din" -> "tyt_din"
+                lowered == "matematik 1" || lowered == "matematik" -> "tyt_mat"
+                lowered == "geometri" || lowered == "tyt geometri" -> "tyt_geo"
+                lowered == "fizik" || lowered == "tyt fizik" -> "tyt_fizik"
+                lowered == "kimya" || lowered == "tyt kimya" -> "tyt_kimya"
+                lowered == "biyoloji" || lowered == "tyt biyoloji" -> "tyt_biyoloji"
+                else -> null
             }
-            return clusters.map { group ->
-                group.sortedBy { it.centerX }.joinToString(" ") { it.value } to
-                    group.map { it.centerX }.average().toFloat()
+            "AYT" -> when {
+                lowered == "ayt matematik" || lowered == "matematik" || lowered == "matematik 2" -> "ayt_mat"
+                lowered == "ayt fizik" || lowered == "fizik" || lowered == "fizik 2" -> "ayt_fiz"
+                lowered == "ayt kimya" || lowered == "kimya" || lowered == "kimya 2" -> "ayt_kim"
+                lowered == "ayt biyoloji" || lowered == "biyoloji" || lowered == "biyoloji 2" -> "ayt_biy"
+                lowered == "ayt turk dili ve edebiyati" || lowered == "turk dili ve edebiyati" || lowered == "edebiyat" -> "ayt_edeb"
+                lowered == "ayt tarih 1" || lowered == "tarih 1" -> "ayt_tar1"
+                lowered == "ayt cografya 1" || lowered == "cografya 1" -> "ayt_cog1"
+                lowered == "ayt tarih 2" || lowered == "tarih 2" -> "ayt_tar2"
+                lowered == "ayt cografya 2" || lowered == "cografya 2" -> "ayt_cog2"
+                lowered == "ayt felsefe grubu" || lowered == "felsefe grubu" || lowered == "felsefe" -> "ayt_fels"
+                lowered.startsWith("din kul") || lowered == "ayt din kulturu" || lowered == "din kulturu" -> "ayt_din"
+                else -> null
             }
+            "YDT" -> when {
+                lowered == "yabanci dil" || lowered == "yabanci dil ydt" || lowered == "ydt" || lowered == "ingilizce" -> "ydt_dil"
+                else -> null
+            }
+            else -> null
         }
-        return grouped(words.filter { it.centerX < width * 0.505f }) +
-            grouped(words.filter { it.centerX >= width * 0.505f })
+    }
+
+    private fun extractTitle(
+        raw: String,
+        allLines: List<String>,
+        examType: String,
+        publisher: String
+    ): String {
+        val candidate = allLines.firstOrNull { line ->
+            val hasType = line.contains("TYT", true) || line.contains("AYT", true) || line.contains("YDT", true)
+            val hasMarker = line.contains("TG", true) || line.contains("SAYI", true) ||
+                line.contains("DENEME", true) || line.contains("SONUÇ", true) || line.contains("SONUC", true)
+            hasType && hasMarker
+        }?.trim()?.take(90)
+        if (!candidate.isNullOrBlank()) return candidate
+        if (publisher.isNotBlank()) return "$publisher $examType Denemesi"
+        return raw.lines().firstOrNull { it.isNotBlank() }?.trim()?.take(90).orEmpty()
     }
 }

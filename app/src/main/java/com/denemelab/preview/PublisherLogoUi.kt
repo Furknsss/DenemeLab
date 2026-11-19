@@ -8,6 +8,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -34,8 +37,11 @@ fun PublisherLogo(
     pendingSelection: Uri? = null
 ) {
     val context = LocalContext.current
-    val saved = PublisherCatalog.find(context, publisherName)
-    val model: Any? = pendingSelection ?: saved?.let { PublisherCatalog.logoFile(context, it) }
+    val cacheVersion by PublisherCatalog.cacheVersionFlow.collectAsState()
+    val savedLogoFile = remember(publisherName, cacheVersion) {
+        PublisherCatalog.find(context, publisherName)?.let { PublisherCatalog.logoFile(context, it) }
+    }
+    val model: Any? = pendingSelection ?: savedLogoFile
     Surface(
         modifier = modifier.size(size),
         shape = RoundedCornerShape(14.dp),

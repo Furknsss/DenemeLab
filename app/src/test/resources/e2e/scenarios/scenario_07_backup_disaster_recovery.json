@@ -1,0 +1,44 @@
+{
+  "description": "Full backup/restore disaster recovery journey with spaced repetition step sequence.",
+  "backupFixture": "backups/backup_v1_full.json",
+  "baseTimestampMillis": 1775001600000,
+  "spacedRepetitionSteps": [
+    {
+      "questionId": 2001,
+      "offsetDays": 0,
+      "correct": true,
+      "expectedStreak": 1,
+      "expectedStage": 1,
+      "expectedCompleted": false
+    },
+    {
+      "questionId": 2001,
+      "offsetDays": 1,
+      "correct": true,
+      "expectedStreak": 2,
+      "expectedStage": 2,
+      "expectedCompleted": true
+    },
+    {
+      "questionId": 2002,
+      "offsetDays": 0,
+      "correct": false,
+      "expectedStreak": 0,
+      "expectedStage": 0,
+      "expectedCompleted": false
+    },
+    {
+      "questionId": 2002,
+      "offsetDays": 1,
+      "correct": true,
+      "expectedStreak": 1,
+      "expectedStage": 1,
+      "expectedCompleted": false
+    }
+  ],
+  "expectedCounts": {
+    "exams": 6,
+    "questions": 4,
+    "focusCompletions": 2
+  }
+}

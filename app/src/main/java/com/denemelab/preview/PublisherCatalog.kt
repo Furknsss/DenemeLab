@@ -4,6 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
@@ -30,6 +33,20 @@ object PublisherCatalog {
     private const val LOGO_DIR = "publisher-logos"
     private const val MAX_BYTES = 8 * 1024 * 1024
     private val tr = Locale.forLanguageTag("tr-TR")
+    private val cacheLock = Any()
+
+    @Volatile
+    private var cachedList: List<PublisherBrand>? = null
+
+    @Volatile
+    private var cachedByKey: Map<String, PublisherBrand>? = null
+
+    private val _cacheVersion = MutableStateFlow(0)
+
+    val cacheVersionFlow: StateFlow<Int> = _cacheVersion.asStateFlow()
+
+    val cacheVersion: Int
+        get() = _cacheVersion.value
 
     fun normalize(raw: String): String {
         val withoutDots = raw.trim().lowercase(tr).replace('ı', 'i')
@@ -58,13 +75,42 @@ object PublisherCatalog {
         }
     }.toString()
 
-    fun list(context: Context): List<PublisherBrand> =
-        decode(context.getSharedPreferences("denemelab_local_v1", Context.MODE_PRIVATE)
-            .getString(KEY, "[]") ?: "[]")
+    private fun loadFromPrefs(context: Context): List<PublisherBrand> =
+        decode(
+            context.getSharedPreferences("denemelab_local_v1", Context.MODE_PRIVATE)
+                .getString(KEY, "[]") ?: "[]"
+        )
+
+    fun list(context: Context): List<PublisherBrand> {
+        cachedList?.let { return it }
+        return synchronized(cacheLock) {
+            cachedList ?: loadFromPrefs(context).also { loaded ->
+                cachedList = loaded
+                cachedByKey = loaded.associateBy { it.key }
+            }
+        }
+    }
 
     fun find(context: Context, name: String): PublisherBrand? {
         val normalized = normalize(name)
-        return if (normalized.isEmpty()) null else list(context).firstOrNull { it.key == normalized }
+        if (normalized.isEmpty()) return null
+        val map = cachedByKey ?: synchronized(cacheLock) {
+            cachedByKey ?: loadFromPrefs(context).let { loaded ->
+                val indexed = loaded.associateBy { it.key }
+                cachedList = loaded
+                cachedByKey = indexed
+                indexed
+            }
+        }
+        return map[normalized]
+    }
+
+    fun clearCache() {
+        synchronized(cacheLock) {
+            cachedList = null
+            cachedByKey = null
+            _cacheVersion.value = _cacheVersion.value + 1
+        }
     }
 
     fun logoFile(context: Context, publisher: PublisherBrand): File? {
@@ -86,23 +132,33 @@ object PublisherCatalog {
         val display = publisherName.trim().take(90)
         val key = normalize(display)
         if (key.isBlank()) throw IOException("Yayın adı boş olamaz.")
-        val existing = find(context, display)
         var created: File? = null
         try {
-            val fileName = if (imageUri != null) {
+            if (imageUri != null) {
                 created = writeLogo(context, imageUri)
-                requireNotNull(created).name
-            } else existing?.logoFile.orEmpty()
-
-            val entry = PublisherBrand(key, display, fileName)
-            val others = list(context).filterNot { it.key == key }
-            val prefs = context.getSharedPreferences("denemelab_local_v1", Context.MODE_PRIVATE)
-            if (!prefs.edit().putString(KEY, encode(others + entry)).commit())
-                throw IOException("Yayın bilgileri kaydedilemedi.")
-            // Only discard previous copied artwork AFTER the new record is safe.
-            if (created != null && existing != null && existing.logoFile != fileName) {
-                logoFile(context, existing)?.delete()
             }
+            var oldLogoToDelete: File? = null
+            val entry = synchronized(cacheLock) {
+                val current = cachedList ?: loadFromPrefs(context)
+                val existing = current.firstOrNull { it.key == key }
+                val fileName = created?.name ?: existing?.logoFile.orEmpty()
+                val newEntry = PublisherBrand(key, display, fileName)
+                val updated = (current.filterNot { it.key == key } + newEntry)
+                    .distinctBy { it.key }
+                    .sortedBy { it.displayName.lowercase(tr) }
+                val prefs = context.getSharedPreferences("denemelab_local_v1", Context.MODE_PRIVATE)
+                if (!prefs.edit().putString(KEY, encode(updated)).commit())
+                    throw IOException("Yayın bilgileri kaydedilemedi.")
+                cachedList = updated
+                cachedByKey = updated.associateBy { it.key }
+                _cacheVersion.value = _cacheVersion.value + 1
+                if (created != null && existing != null && existing.logoFile != fileName) {
+                    oldLogoToDelete = logoFile(context, existing)
+                }
+                newEntry
+            }
+            // Only discard previous copied artwork AFTER the new record is safe.
+            runCatching { oldLogoToDelete?.delete() }
             return entry
         } catch (e: Exception) {
             created?.delete()

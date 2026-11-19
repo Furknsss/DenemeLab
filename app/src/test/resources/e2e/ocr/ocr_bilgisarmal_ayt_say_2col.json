@@ -1,0 +1,93 @@
+{
+  "description": "Bilgi Sarmal AYT SAY (80q) 2-column report sheet with topic breakdown.",
+  "publisher": "Bilgi Sarmal",
+  "examType": "AYT",
+  "track": "SAY",
+  "layout": "2col",
+  "imageWidth": 1200,
+  "rawText": "BİLGİ SARMAL AYT TG-2 SAYISAL SONUÇ BELGESİ\nAYT Matematik 40 33 4\nAYT Fizik 14 11 2\nAYT Kimya 13 11 1\nAYT Biyoloji 13 10 2\nAYT MATEMATİK\nTürev 4 3 1 75\nİntegral 4 3 1 75\nAYT FİZİK\nElektrik Alan 2 1 1 50\nAYT BİYOLOJİ\nSinir Sistemi 2 1 1 50",
+  "words": [
+    {"value": "BİLGİ", "centerX": 110, "centerY": 60},
+    {"value": "SARMAL", "centerX": 200, "centerY": 60},
+    {"value": "AYT", "centerX": 280, "centerY": 60},
+    {"value": "TG-2", "centerX": 345, "centerY": 60},
+    {"value": "SAYISAL", "centerX": 440, "centerY": 60},
+
+    {"value": "AYT", "centerX": 100, "centerY": 160},
+    {"value": "Matematik", "centerX": 195, "centerY": 160},
+    {"value": "40", "centerX": 350, "centerY": 160},
+    {"value": "33", "centerX": 430, "centerY": 160},
+    {"value": "4", "centerX": 510, "centerY": 160},
+
+    {"value": "AYT", "centerX": 100, "centerY": 220},
+    {"value": "Fizik", "centerX": 175, "centerY": 220},
+    {"value": "14", "centerX": 350, "centerY": 220},
+    {"value": "11", "centerX": 430, "centerY": 220},
+    {"value": "2", "centerX": 510, "centerY": 220},
+
+    {"value": "AYT", "centerX": 100, "centerY": 280},
+    {"value": "Kimya", "centerX": 180, "centerY": 280},
+    {"value": "13", "centerX": 350, "centerY": 280},
+    {"value": "11", "centerX": 430, "centerY": 280},
+    {"value": "1", "centerX": 510, "centerY": 280},
+
+    {"value": "AYT", "centerX": 100, "centerY": 340},
+    {"value": "Biyoloji", "centerX": 185, "centerY": 340},
+    {"value": "13", "centerX": 350, "centerY": 340},
+    {"value": "10", "centerX": 430, "centerY": 340},
+    {"value": "2", "centerX": 510, "centerY": 340},
+
+    {"value": "AYT", "centerX": 670, "centerY": 160},
+    {"value": "MATEMATİK", "centerX": 775, "centerY": 160},
+
+    {"value": "Türev", "centerX": 680, "centerY": 210},
+    {"value": "4", "centerX": 900, "centerY": 210},
+    {"value": "3", "centerX": 965, "centerY": 210},
+    {"value": "1", "centerX": 1030, "centerY": 210},
+    {"value": "75", "centerX": 1100, "centerY": 210},
+
+    {"value": "İntegral", "centerX": 690, "centerY": 260},
+    {"value": "4", "centerX": 900, "centerY": 260},
+    {"value": "3", "centerX": 965, "centerY": 260},
+    {"value": "1", "centerX": 1030, "centerY": 260},
+    {"value": "75", "centerX": 1100, "centerY": 260},
+
+    {"value": "AYT", "centerX": 670, "centerY": 320},
+    {"value": "FİZİK", "centerX": 750, "centerY": 320},
+
+    {"value": "Elektrik", "centerX": 690, "centerY": 370},
+    {"value": "Alan", "centerX": 770, "centerY": 370},
+    {"value": "2", "centerX": 900, "centerY": 370},
+    {"value": "1", "centerX": 965, "centerY": 370},
+    {"value": "1", "centerX": 1030, "centerY": 370},
+    {"value": "50", "centerX": 1100, "centerY": 370},
+
+    {"value": "AYT", "centerX": 670, "centerY": 430},
+    {"value": "BİYOLOJİ", "centerX": 765, "centerY": 430},
+
+    {"value": "Sinir", "centerX": 680, "centerY": 480},
+    {"value": "Sistemi", "centerX": 760, "centerY": 480},
+    {"value": "2", "centerX": 900, "centerY": 480},
+    {"value": "1", "centerX": 965, "centerY": 480},
+    {"value": "1", "centerX": 1030, "centerY": 480},
+    {"value": "50", "centerX": 1100, "centerY": 480}
+  ],
+  "expected": {
+    "examType": "AYT",
+    "track": "SAY",
+    "publisher": "Bilgi Sarmal",
+    "subtestCount": 4,
+    "totalQuestions": 80,
+    "totalCorrect": 65,
+    "totalWrong": 9,
+    "totalBlank": 6,
+    "totalNet": 62.75,
+    "counts": {
+      "ayt_mat": [33, 4],
+      "ayt_fiz": [11, 2],
+      "ayt_kim": [11, 1],
+      "ayt_biy": [10, 2]
+    },
+    "expectedOutcomeCount": 4
+  }
+}

@@ -15,14 +15,19 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddAPhoto
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,101 +38,364 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import java.io.File
 import java.util.Calendar
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private val Black = Color(0xFF111111)
-private val Muted = Color(0xFF737373)
-private val Hairline = Color(0xFFEAEAEA)
-private val Paper = Color.White
-private val Soft = Color(0xFFF6F6F6)
+private val Black = DlColors.Ink
+private val Muted = DlColors.Muted
+private val Hairline = DlColors.Border
+private val Paper = DlColors.Surface
+private val Soft = DlColors.Subtle
 
-data class ExamEntrySubmission(val exam: ExamRecord, val newPublisherLogo: Uri?)
+data class ExamEntrySubmission(
+    val exam: ExamRecord,
+    val newPublisherLogo: Uri?,
+    val editingExamId: Long? = null,
+    val durationSeconds: Int = exam.durationSeconds,
+    val lessonDurationsSec: Map<String, Int> = exam.lessonDurationsSec
+)
+
+object ExamEntryLogic {
+
+    /**
+     * Filters `topicOutcomes` per lesson so that editing a single lesson's slider
+     * preserves valid `topicOutcomes` for all other lessons.
+     */
+    fun filterValidTopicOutcomesPerLesson(
+        outcomes: List<TopicOutcome>,
+        parts: List<SubjectScore>
+    ): List<TopicOutcome> {
+        if (outcomes.isEmpty() || parts.isEmpty()) return emptyList()
+        val subjects = parts.associateBy { it.key }
+        val result = mutableListOf<TopicOutcome>()
+        for ((key, lessonOutcomes) in outcomes.groupBy { it.lessonKey }) {
+            val lesson = subjects[key] ?: continue
+            val validItems = lessonOutcomes.filter {
+                it.topic.isNotBlank() &&
+                    it.correct >= 0 &&
+                    it.wrong >= 0 &&
+                    it.blank >= 0 &&
+                    it.questions > 0
+            }
+            if (validItems.size != lessonOutcomes.size) continue
+            val distinctCount = validItems.map { TopicAnalyticsV3.identity(key, it.topic) }.distinct().size
+            if (distinctCount != validItems.size) continue
+            val sumC = validItems.sumOf { it.correct }
+            val sumW = validItems.sumOf { it.wrong }
+            val sumB = validItems.sumOf { it.blank }
+            if (sumC <= lesson.correct && sumW <= lesson.wrong && sumB <= lesson.blank) {
+                result.addAll(validItems)
+            }
+        }
+        return result
+    }
+
+    /**
+     * Clamps `branchCorrect` and `branchWrong` whenever `branchCount` shrinks
+     * so `correct + wrong <= newCount` and `blank >= 0` always hold.
+     */
+    fun clampBranchScores(newCount: Int, currentCorrect: Int, currentWrong: Int): Pair<Int, Int> {
+        val safeCount = newCount.coerceAtLeast(0)
+        val clampedCorrect = currentCorrect.coerceIn(0, safeCount)
+        val clampedWrong = currentWrong.coerceIn(0, (safeCount - clampedCorrect).coerceAtLeast(0))
+        return clampedCorrect to clampedWrong
+    }
+
+    /**
+     * Valid lesson keys for the current `(category, examType, track)` configuration.
+     */
+    fun allowedLessonKeys(category: String, examType: String, track: String): Set<String> =
+        if (category == "Branş") {
+            setOf("branch")
+        } else {
+            ExamStructure.subjectsForEntry(examType, if (examType == "AYT") track else "")
+                .map { it.key }
+                .toSet()
+        }
+
+    fun pruneStaleIssues(
+        issues: List<ExamTopicIssue>,
+        category: String,
+        examType: String,
+        track: String
+    ): List<ExamTopicIssue> {
+        val allowed = allowedLessonKeys(category, examType, track)
+        return issues.filter { it.lessonKey in allowed }
+    }
+
+    fun pruneStaleOutcomes(
+        outcomes: List<TopicOutcome>,
+        category: String,
+        examType: String,
+        track: String
+    ): List<TopicOutcome> {
+        if (category == "Branş") return emptyList()
+        val allowed = allowedLessonKeys(category, examType, track)
+        return outcomes.filter { it.lessonKey in allowed }
+    }
+
+    /**
+     * Actionable status message for the bottom bar (F06).
+     * Never returns the misleading `"AI belge okuma henüz etkin değil"` string.
+     */
+    fun statusGuidanceMessage(
+        saveEnabled: Boolean,
+        correct: Int,
+        wrong: Int,
+        blanks: Int,
+        selectedMethod: String,
+        hasDocument: Boolean,
+        readingReport: Boolean,
+        reportError: String?,
+        hasReportResult: Boolean,
+        examNameBlank: Boolean,
+        publisherNameBlank: Boolean,
+        scoresValid: Boolean,
+        unverifiedLessonCount: Int,
+        reviewedReport: Boolean,
+        issueError: String?
+    ): String {
+        if (saveEnabled) {
+            return "$correct doğru · $wrong yanlış · $blanks boş"
+        }
+        if (issueError != null) return issueError
+        if (selectedMethod != "Manuel Ekle") {
+            if (readingReport) return "Belge cihaz üzerinde analiz ediliyor..."
+            if (reportError != null) return "Okuma hatası: başka bir fotoğraf/PDF seçin veya kamerayla çekin"
+            if (!hasDocument || !hasReportResult) return "Fotoğraf/PDF seçin veya kamerayla çekin"
+            if (unverifiedLessonCount > 0) return "Doğrulanmamış ders satırlarını kontrol edin ($unverifiedLessonCount ders)"
+            if (!scoresValid) return "En az bir ders için doğru veya yanlış sayısı girin"
+            if (!reviewedReport) return "Kontrol kutusunu onaylayın"
+            if (examNameBlank || publisherNameBlank) return "Deneme adı ve yayınevi seçin"
+        } else {
+            if (examNameBlank && publisherNameBlank) return "Deneme adı ve yayınevi seçin"
+            if (examNameBlank) return "Deneme adını girin"
+            if (publisherNameBlank) return "Yayınevi adını girin veya seçin"
+            if (!scoresValid) return "Ders doğru/yanlış sayılarını girin"
+        }
+        return "Eksik alanları kontrol edin"
+    }
+}
 
 /**
- * One clear save action. No misleading draft save button.
- * Manual score input is fully functional; photo document parsing is not yet
- * enabled and therefore never silently saves fake OCR data.
+ * Unified Exam Entry & Edit dialog supporting Manual entry, Photo/Camera/PDF ML Kit OCR
+ * across TYT / AYT / YDT, chronometer handoff, `- / +` steppers, and dirty-form protection.
  */
 @Composable
 fun ExamEntryV3(
     publishers: List<PublisherBrand>,
     isSaving: Boolean,
+    editingExam: ExamRecord? = null,
+    initialPdfUri: Uri? = null,
+    initialChronometer: ChronometerResult? = null,
     onDismiss: () -> Unit,
     onSave: (ExamEntrySubmission) -> Unit
 ) {
     val context = LocalContext.current
-    var selectedMethod by remember { mutableStateOf("Manuel Ekle") }
-    var examName by remember { mutableStateOf("") }
-    var publisherName by remember { mutableStateOf("") }
-    var newLogo by remember { mutableStateOf<Uri?>(null) }
-    var examCategory by remember { mutableStateOf("Genel") }
-    var examType by remember { mutableStateOf("TYT") }
-    var track by remember { mutableStateOf("SAY") }
-    var branchSubject by remember { mutableStateOf("") }
-    var branchCount by remember { mutableStateOf("40") }
-    var branchCorrect by remember { mutableIntStateOf(0) }
-    var branchWrong by remember { mutableIntStateOf(0) }
-    var mood by remember { mutableStateOf("Normal") }
-    var difficulty by remember { mutableStateOf("Belirtilmedi") }
-
-    // The date is local calendar midnight; createdAt remains the insertion time.
-    val now = remember { Calendar.getInstance() }
-    var examDate by remember {
-        mutableLongStateOf(Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-        }.timeInMillis)
+    var selectedMethod by remember(editingExam, initialPdfUri) {
+        mutableStateOf(if (initialPdfUri != null) "Fotoğraf ile Ekle" else "Manuel Ekle")
     }
+    var examName by remember(editingExam) { mutableStateOf(editingExam?.name.orEmpty()) }
+    var publisherName by remember(editingExam) { mutableStateOf(editingExam?.publisher.orEmpty()) }
+    var newLogo by remember { mutableStateOf<Uri?>(null) }
+    var examCategory by remember(editingExam, initialChronometer) {
+        mutableStateOf(editingExam?.category ?: initialChronometer?.category ?: "Genel")
+    }
+    var examType by remember(editingExam, initialChronometer) {
+        mutableStateOf(editingExam?.examType ?: initialChronometer?.examType ?: "TYT")
+    }
+    var track by remember(editingExam, initialChronometer) {
+        mutableStateOf(
+            editingExam?.track?.takeIf { it.isNotBlank() }
+                ?: initialChronometer?.track?.takeIf { it.isNotBlank() }
+                ?: "SAY"
+        )
+    }
+    var branchSubject by remember(editingExam, initialChronometer) {
+        mutableStateOf(editingExam?.subject ?: initialChronometer?.branchSubject.orEmpty())
+    }
+    var branchCount by remember(editingExam) {
+        mutableStateOf(
+            if (editingExam != null && editingExam.category == "Branş") {
+                (editingExam.correct + editingExam.wrong + editingExam.blank).coerceIn(1, 120).toString()
+            } else {
+                "40"
+            }
+        )
+    }
+    var branchCorrect by remember(editingExam) {
+        mutableIntStateOf(if (editingExam?.category == "Branş") editingExam.correct else 0)
+    }
+    var branchWrong by remember(editingExam) {
+        mutableIntStateOf(if (editingExam?.category == "Branş") editingExam.wrong else 0)
+    }
+    var mood by remember(editingExam) { mutableStateOf(editingExam?.mood ?: "Normal") }
+    var difficulty by remember(editingExam) { mutableStateOf(editingExam?.difficulty ?: "Belirtilmedi") }
+
+    val initialDurationSec = editingExam?.durationSeconds ?: initialChronometer?.totalSeconds ?: 0
+    var durationMinutesText by remember(editingExam, initialChronometer) {
+        mutableStateOf(if (initialDurationSec > 0) ((initialDurationSec + 30) / 60).coerceAtLeast(1).toString() else "")
+    }
+    var exactDurationSeconds by remember(editingExam, initialChronometer) {
+        mutableIntStateOf(initialDurationSec)
+    }
+    val lessonDurations = remember(editingExam, initialChronometer) {
+        mutableStateMapOf<String, Int>().apply {
+            putAll(editingExam?.lessonDurationsSec ?: initialChronometer?.lessonDurationsSec.orEmpty())
+        }
+    }
+
+    var examDate by remember(editingExam) {
+        mutableLongStateOf(
+            editingExam?.examDate ?: Calendar.getInstance().apply {
+                set(Calendar.HOUR_OF_DAY, 0)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+        )
+    }
+
     val logoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) newLogo = uri
     }
-    var resultsImage by remember { mutableStateOf<Uri?>(null) }
+
+    var resultsImage by remember(initialPdfUri) { mutableStateOf(initialPdfUri) }
+    var isPdfDocument by remember(initialPdfUri) { mutableStateOf(initialPdfUri != null) }
+    var scanNonce by remember { mutableIntStateOf(0) }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+
     var reportResult by remember { mutableStateOf<ReportResult?>(null) }
     var reportError by remember { mutableStateOf<String?>(null) }
     var readingReport by remember { mutableStateOf(false) }
     var reviewedReport by remember { mutableStateOf(false) }
     val verifiedKeys = remember { mutableStateMapOf<String, Boolean>() }
-    val issueItems = remember { mutableStateListOf<ExamTopicIssue>() }
-    val successItems = remember { mutableStateListOf<TopicOutcome>() }
-    var editingIssue by remember { mutableStateOf<Pair<String,String>?>(null) }
+
+    val issueItems = remember(editingExam) {
+        mutableStateListOf<ExamTopicIssue>().apply {
+            if (editingExam != null) addAll(editingExam.topicIssues)
+        }
+    }
+    val successItems = remember(editingExam) {
+        mutableStateListOf<TopicOutcome>().apply {
+            if (editingExam != null) addAll(editingExam.topicOutcomes)
+        }
+    }
+    var editingIssue by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var showDiscardConfirm by remember { mutableStateOf(false) }
+
+    val numbers = remember(editingExam) {
+        mutableStateMapOf<String, Pair<Int, Int>>().apply {
+            if (editingExam != null && editingExam.parts.isNotEmpty()) {
+                val rawMap = editingExam.parts.associate { it.key to (it.correct to it.wrong) }
+                val expanded = if (editingExam.examType == "TYT" && editingExam.parts.size == 4) {
+                    ReportTableParser.expandTytFourGroupToDetailed(rawMap)
+                } else {
+                    rawMap
+                }
+                putAll(expanded)
+            }
+        }
+    }
+
+    fun triggerDocumentScan(uri: Uri, isPdf: Boolean) {
+        selectedMethod = "Fotoğraf ile Ekle"
+        reportResult = null
+        reportError = null
+        reviewedReport = false
+        verifiedKeys.clear()
+        issueItems.clear()
+        successItems.clear()
+        isPdfDocument = isPdf
+        resultsImage = uri
+        scanNonce += 1
+    }
+
     val reportPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
-            reportResult = null
-            reportError = null
-            reviewedReport = false
-            verifiedKeys.clear()
+            triggerDocumentScan(uri, isPdf = false)
+        }
+    }
+
+    val pdfReportPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            triggerDocumentScan(uri, isPdf = true)
+        }
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+        val capturedUri = pendingCameraUri
+        if (success && capturedUri != null) {
+            triggerDocumentScan(capturedUri, isPdf = false)
+        } else {
+            runCatching { pendingCameraFile?.delete() }
+        }
+    }
+
+    // F09: Whenever examCategory, examType, track, or branchSubject changes, prune stale issues & outcomes
+    LaunchedEffect(examCategory, examType, track, branchSubject) {
+        val prunedIssues = ExamEntryLogic.pruneStaleIssues(issueItems.toList(), examCategory, examType, track)
+            .map { issue ->
+                if (examCategory == "Branş" && issue.lessonKey == "branch") {
+                    issue.copy(lessonName = branchSubject.ifBlank { "Branş" })
+                } else {
+                    issue
+                }
+            }
+        if (prunedIssues != issueItems.toList()) {
             issueItems.clear()
+            issueItems.addAll(prunedIssues)
+        }
+        val prunedOutcomes = ExamEntryLogic.pruneStaleOutcomes(successItems.toList(), examCategory, examType, track)
+        if (prunedOutcomes != successItems.toList()) {
             successItems.clear()
-            resultsImage = uri
+            successItems.addAll(prunedOutcomes)
         }
     }
 
     val selectedBrand = publishers.firstOrNull {
         it.key == PublisherCatalog.normalize(publisherName)
     }
-    val numbers = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
-    LaunchedEffect(resultsImage) {
+
+    // F10 & F11: Re-scan support via scanNonce + Photo/PDF OCR across TYT/AYT/YDT
+    LaunchedEffect(resultsImage, scanNonce) {
         val uri = resultsImage ?: return@LaunchedEffect
         if (selectedMethod != "Fotoğraf ile Ekle") return@LaunchedEffect
         readingReport = true
         reportError = null
         try {
-            val parsed = ExamReportScanner.recognize(context, uri)
+            val parsed = if (isPdfDocument) {
+                ExamReportScanner.recognizePdf(context, uri)
+            } else {
+                ExamReportScanner.recognize(context, uri)
+            }
             reportResult = parsed
-            // Only the TYT type is supported by this published report parser.
-            examType = "TYT"
+            val detectedType = parsed.detectedExamType.ifBlank { "TYT" }
+            examType = detectedType
             examCategory = "Genel"
+            if (detectedType == "AYT" && parsed.detectedTrack.isNotBlank()) {
+                track = parsed.detectedTrack
+            }
+            val normalizedCounts = if (detectedType == "TYT" &&
+                parsed.counts.keys.any { it in setOf("tyt_sosyal", "tyt_matematik", "tyt_fen") }
+            ) {
+                ReportTableParser.expandTytFourGroupToDetailed(parsed.counts)
+            } else {
+                parsed.counts
+            }
             numbers.clear()
             verifiedKeys.clear()
-            parsed.counts.forEach { (key, value) ->
+            normalizedCounts.forEach { (key, value) ->
                 numbers[key] = value
                 verifiedKeys[key] = true
             }
@@ -135,7 +403,12 @@ fun ExamEntryV3(
             issueItems.addAll(parsed.topics)
             successItems.clear()
             successItems.addAll(parsed.outcomes)
-            if (examName.isBlank() && parsed.title.isNotBlank()) examName = parsed.title
+            if (examName.isBlank() && parsed.title.isNotBlank()) {
+                examName = parsed.title
+            }
+            if (publisherName.isBlank() && parsed.detectedPublisher.isNotBlank()) {
+                publisherName = parsed.detectedPublisher
+            }
         } catch (e: Exception) {
             reportResult = null
             reportError = e.localizedMessage ?: "Belge okunamadı."
@@ -143,6 +416,7 @@ fun ExamEntryV3(
             readingReport = false
         }
     }
+
     val templates = ExamStructure.subjectsForEntry(examType, if (examType == "AYT") track else "")
     val parts = templates.map { item ->
         val (c, w) = numbers[item.key] ?: (0 to 0)
@@ -157,84 +431,195 @@ fun ExamEntryV3(
     val wrong = if (examCategory == "Genel") parts.sumOf { it.wrong } else branchWrong
     val blanks = (if (examCategory == "Genel") templates.sumOf { it.questions } else selectedCount) -
         correct - wrong
+
+    val branchIssues = issueItems.filter { it.lessonKey == "branch" }
     val issueError = TopicBreakdown.validate(
-        issueItems.toList(), if (examCategory == "Genel") parts else emptyList(),
+        if (examCategory == "Genel") issueItems.toList() else branchIssues,
+        if (examCategory == "Genel") parts else emptyList(),
         if (examCategory == "Branş") SubjectScore(
             "branch", branchSubject.ifBlank { "Branş" }, selectedCount, branchCorrect, branchWrong
         ) else null
     )
-    val successEvidenceValid = TopicAnalyticsV3.validOutcomes(
-        successItems.toList(), if (examCategory == "Genel") parts else emptyList()
-    )
+
+    // F08: Per-lesson topicOutcomes preservation
+    val preservedOutcomes = remember(successItems.toList(), parts, examCategory) {
+        if (examCategory == "Genel") {
+            ExamEntryLogic.filterValidTopicOutcomesPerLesson(successItems.toList(), parts)
+        } else {
+            emptyList()
+        }
+    }
+    val droppedOutcomeLessons = remember(successItems.toList(), preservedOutcomes) {
+        val origKeys = successItems.map { it.lessonKey }.toSet()
+        val keptKeys = preservedOutcomes.map { it.lessonKey }.toSet()
+        origKeys - keptKeys
+    }
+
+    val unverifiedCount = templates.count { verifiedKeys[it.key] != true }
     val photoReady = reportResult != null && !readingReport && reviewedReport &&
-        examType == "TYT" && examCategory == "Genel" &&
-        templates.all { verifiedKeys[it.key] == true }
+        examCategory == "Genel" && unverifiedCount == 0
+    val scoresValid = if (examCategory == "Genel") generalOk else branchOk
     val saveEnabled = examName.isNotBlank() &&
         publisherName.isNotBlank() && !isSaving && issueError == null &&
-        (if (examCategory == "Genel") generalOk else branchOk) &&
+        scoresValid &&
         (selectedMethod == "Manuel Ekle" || photoReady)
 
-    Dialog(onDismissRequest = { if (!isSaving) onDismiss() },
-        properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxWidth(0.97f).fillMaxHeight(0.95f),
-            shape = RoundedCornerShape(28.dp), color = Paper) {
+    val statusSubtitle = ExamEntryLogic.statusGuidanceMessage(
+        saveEnabled = saveEnabled,
+        correct = correct,
+        wrong = wrong,
+        blanks = blanks,
+        selectedMethod = selectedMethod,
+        hasDocument = resultsImage != null,
+        readingReport = readingReport,
+        reportError = reportError,
+        hasReportResult = reportResult != null,
+        examNameBlank = examName.isBlank(),
+        publisherNameBlank = publisherName.isBlank(),
+        scoresValid = scoresValid,
+        unverifiedLessonCount = unverifiedCount,
+        reviewedReport = reviewedReport,
+        issueError = issueError
+    )
+
+    val isDirty = remember(
+        examName, publisherName, numbers.toMap(), branchCorrect, branchWrong,
+        resultsImage, issueItems.toList(), durationMinutesText, editingExam
+    ) {
+        if (editingExam != null) {
+            examName != editingExam.name ||
+                publisherName != editingExam.publisher ||
+                correct != editingExam.correct ||
+                wrong != editingExam.wrong
+        } else {
+            examName.isNotBlank() ||
+                publisherName.isNotBlank() ||
+                correct + wrong > 0 ||
+                resultsImage != null ||
+                issueItems.isNotEmpty()
+        }
+    }
+
+    fun requestDismiss() {
+        if (isSaving) return
+        if (isDirty) {
+            showDiscardConfirm = true
+        } else {
+            onDismiss()
+        }
+    }
+
+    Dialog(
+        onDismissRequest = { requestDismiss() },
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.97f)
+                .fillMaxHeight(0.95f),
+            shape = RoundedCornerShape(28.dp),
+            color = Paper
+        ) {
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 10.dp, top = 17.dp, bottom = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text("Deneme Ekle", fontWeight = FontWeight.Bold, color = Black,
-                        fontSize = 23.sp, modifier = Modifier.weight(1f))
-                    IconButton(onClick = onDismiss, enabled = !isSaving) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 20.dp, end = 10.dp, top = 17.dp, bottom = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (editingExam != null) "Denemeyi Düzenle" else "Deneme Ekle",
+                        fontWeight = FontWeight.Bold,
+                        color = Black,
+                        fontSize = 23.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = { requestDismiss() }, enabled = !isSaving) {
                         Icon(Icons.Rounded.Close, "Kapat", tint = Black)
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 19.dp)
-                    .background(Soft, RoundedCornerShape(18.dp)).padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 19.dp)
+                        .background(Soft, RoundedCornerShape(18.dp))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     listOf("Manuel Ekle", "Fotoğraf ile Ekle").forEach { method ->
                         Surface(
-                            onClick = { selectedMethod = method },
+                            onClick = {
+                                selectedMethod = method
+                                if (method == "Fotoğraf ile Ekle") {
+                                    examCategory = "Genel"
+                                }
+                            },
                             modifier = Modifier.weight(1f),
                             color = if (selectedMethod == method) Black else Soft,
                             shape = RoundedCornerShape(15.dp)
                         ) {
-                            Text(method, Modifier.padding(vertical = 12.dp),
+                            Text(
+                                text = if (method == "Fotoğraf ile Ekle") "Belge / OCR ile Ekle" else method,
+                                modifier = Modifier.padding(vertical = 12.dp),
                                 color = if (selectedMethod == method) Paper else Muted,
-                                fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center)
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                textAlign = TextAlign.Center
+                            )
                         }
                     }
                 }
                 Spacer(Modifier.height(9.dp))
                 Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState())
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 19.dp, vertical = 8.dp)
                 ) {
-                    Text("Deneme bilgileri", fontWeight = FontWeight.SemiBold,
-                        color = Black, fontSize = 16.sp)
+                    Text(
+                        text = "Deneme bilgileri",
+                        fontWeight = FontWeight.SemiBold,
+                        color = Black,
+                        fontSize = 16.sp
+                    )
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
-                        value = examName, onValueChange = { examName = it.take(90) },
-                        label = { Text("Deneme adı") }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp))
+                        value = examName,
+                        onValueChange = { examName = it.take(90) },
+                        label = { Text("Deneme adı") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(15.dp)
+                    )
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
                         value = publisherName,
                         onValueChange = { input ->
-                            if (PublisherCatalog.normalize(input) != PublisherCatalog.normalize(publisherName))
+                            if (PublisherCatalog.normalize(input) != PublisherCatalog.normalize(publisherName)) {
                                 newLogo = null
+                            }
                             publisherName = input.take(90)
                         },
-                        label = { Text("Yayın adı") }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp))
+                        label = { Text("Yayın adı") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(15.dp)
+                    )
                     if (publishers.isNotEmpty()) {
                         Spacer(Modifier.height(9.dp))
                         Text("Daha önce eklediğin yayınlar", color = Muted, fontSize = 11.sp)
                         Spacer(Modifier.height(6.dp))
-                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             publishers.forEach { publisher ->
-                                EntryChip(publisher.displayName,
-                                    selected = publisher.key == PublisherCatalog.normalize(publisherName)) {
+                                EntryChip(
+                                    label = publisher.displayName,
+                                    selected = publisher.key == PublisherCatalog.normalize(publisherName)
+                                ) {
                                     publisherName = publisher.displayName
                                     newLogo = null
                                 }
@@ -242,46 +627,75 @@ fun ExamEntryV3(
                         }
                     }
                     Spacer(Modifier.height(13.dp))
-                    Surface(color = Soft, shape = RoundedCornerShape(17.dp),
-                        modifier = Modifier.fillMaxWidth()) {
+                    Surface(
+                        color = Soft,
+                        shape = RoundedCornerShape(17.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                             PublisherLogo(publisherName, size = 55.dp, pendingSelection = newLogo)
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    when {
+                                    text = when {
                                         newLogo != null -> "Yeni yayın logosu seçildi"
                                         selectedBrand?.logoFile?.isNotBlank() == true ->
                                             "Kayıtlı yayın logosu kullanılacak"
                                         else -> "Yayın logosu ekle"
                                     },
-                                    color = Black, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                    color = Black,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
                                 Spacer(Modifier.height(4.dp))
-                                Text("Bir kez ekle; aynı yayında otomatik gelsin.",
-                                    color = Muted, fontSize = 11.sp, lineHeight = 15.sp)
+                                Text(
+                                    text = "Bir kez ekle; aynı yayında otomatik gelsin.",
+                                    color = Muted,
+                                    fontSize = 11.sp,
+                                    lineHeight = 15.sp
+                                )
                             }
                             TextButton(onClick = { logoPicker.launch("image/*") }) {
-                                Text(if (newLogo == null && selectedBrand?.logoFile?.isNotBlank() != true) "Seç" else "Değiştir",
-                                    color = Black, fontSize = 12.sp)
+                                Text(
+                                    text = if (newLogo == null && selectedBrand?.logoFile?.isNotBlank() != true) "Seç" else "Değiştir",
+                                    color = Black,
+                                    fontSize = 12.sp
+                                )
                             }
                         }
                     }
                     Spacer(Modifier.height(15.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Deneme tarihi", color = Black, fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
-                        Surface(onClick = {
-                            val calendar = Calendar.getInstance().apply { timeInMillis = examDate }
-                            DatePickerDialog(context, { _, year, month, day ->
-                                examDate = Calendar.getInstance().apply {
-                                    set(year, month, day, 0, 0, 0)
-                                    set(Calendar.MILLISECOND, 0)
-                                }.timeInMillis
-                            }, calendar.get(Calendar.YEAR),
-                                calendar.get(Calendar.MONTH), calendar.get(Calendar.DAY_OF_MONTH)).show()
-                        }, shape = RoundedCornerShape(14.dp), color = Soft) {
-                            Row(Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
-                                verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Deneme tarihi",
+                            color = Black,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Surface(
+                            onClick = {
+                                val calendar = Calendar.getInstance().apply { timeInMillis = examDate }
+                                DatePickerDialog(
+                                    context,
+                                    { _, year, month, day ->
+                                        examDate = Calendar.getInstance().apply {
+                                            set(year, month, day, 0, 0, 0)
+                                            set(Calendar.MILLISECOND, 0)
+                                        }.timeInMillis
+                                    },
+                                    calendar.get(Calendar.YEAR),
+                                    calendar.get(Calendar.MONTH),
+                                    calendar.get(Calendar.DAY_OF_MONTH)
+                                ).show()
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            color = Soft
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Icon(Icons.Rounded.CalendarMonth, null, modifier = Modifier.size(17.dp), tint = Black)
                                 Spacer(Modifier.width(8.dp))
                                 Text(LocalData.date(examDate), color = Black, fontSize = 12.sp)
@@ -289,25 +703,54 @@ fun ExamEntryV3(
                         }
                     }
                     Spacer(Modifier.height(19.dp))
-                    Text("Sınav türü seçiniz", color = Black, fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "Sınav türü seçiniz",
+                        color = Black,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                     Spacer(Modifier.height(9.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        EntryChip("TYT", examType == "TYT") { examType = "TYT" }
-                        EntryChip("AYT", examType == "AYT") { examType = "AYT" }
+                        listOf("TYT", "AYT", "YDT").forEach { type ->
+                            EntryChip(type, examType == type) { examType = type }
+                        }
                     }
                     Spacer(Modifier.height(14.dp))
-                    Text("Deneme kategorisi", color = Black, fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium)
+                    Text(
+                        text = "Deneme kategorisi",
+                        color = Black,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                     Spacer(Modifier.height(9.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         EntryChip("Genel", examCategory == "Genel") { examCategory = "Genel" }
-                        EntryChip("Branş", examCategory == "Branş") { examCategory = "Branş" }
+                        EntryChip(
+                            label = "Branş",
+                            selected = examCategory == "Branş",
+                            enabled = selectedMethod == "Manuel Ekle"
+                        ) {
+                            if (selectedMethod == "Manuel Ekle") {
+                                examCategory = "Branş"
+                            }
+                        }
+                    }
+                    if (selectedMethod != "Manuel Ekle") {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "Belge OCR modu Genel (TYT / AYT / YDT) sonuç belgeleri içindir.",
+                            color = Muted,
+                            fontSize = 11.sp
+                        )
                     }
                     if (examCategory == "Genel" && examType == "AYT") {
                         Spacer(Modifier.height(13.dp))
-                        Text("AYT puan türü", color = Black, fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium)
+                        Text(
+                            text = "AYT puan türü",
+                            color = Black,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
                         Spacer(Modifier.height(7.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf("SAY", "EA", "SÖZ").forEach { value ->
@@ -315,44 +758,102 @@ fun ExamEntryV3(
                             }
                         }
                         Spacer(Modifier.height(7.dp))
-                        Text("AYT alanına ait 80 sorunun alt dersleri kaydedilir.",
-                            color = Muted, fontSize = 11.sp)
+                        Text(
+                            text = "AYT alanına ait 80 sorunun alt dersleri kaydedilir.",
+                            color = Muted,
+                            fontSize = 11.sp
+                        )
                     }
                     Spacer(Modifier.height(22.dp))
                     if (selectedMethod == "Fotoğraf ile Ekle") {
-                        PhotoImportPanel(resultsImage) { reportPicker.launch("image/*") }
+                        PhotoImportPanel(
+                            documentUri = resultsImage,
+                            isPdf = isPdfDocument,
+                            onPickGallery = { reportPicker.launch("image/*") },
+                            onTakeCamera = {
+                                runCatching {
+                                    val (uri, file) = AppImageStorage.createCameraCaptureUri(context, "ocr")
+                                    pendingCameraUri = uri
+                                    pendingCameraFile = file
+                                    cameraLauncher.launch(uri)
+                                }.onFailure { err ->
+                                    reportError = err.localizedMessage ?: "Kamera başlatılamadı."
+                                }
+                            },
+                            onPickPdf = { pdfReportPicker.launch("application/pdf") },
+                            onRescan = {
+                                if (resultsImage != null) {
+                                    scanNonce += 1
+                                }
+                            }
+                        )
                         Spacer(Modifier.height(13.dp))
                         if (readingReport) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(color = Black, strokeWidth = 2.dp,
-                                    modifier = Modifier.size(19.dp))
+                                CircularProgressIndicator(
+                                    color = Black,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(19.dp)
+                                )
                                 Spacer(Modifier.width(11.dp))
                                 Text("Belge cihaz üzerinde okunuyor...", color = Muted, fontSize = 12.sp)
                             }
                         }
-                        if (reportError != null) Text("Okuma hatası: " + reportError,
-                            color = Color(0xFFB42318), fontSize = 12.sp)
+                        if (reportError != null) {
+                            Text(
+                                text = "Okuma hatası: $reportError",
+                                color = DlColors.Negative,
+                                fontSize = 12.sp
+                            )
+                        }
                         reportResult?.let { report ->
-                            Text("${report.foundCount}/10 ders algılandı",
-                                color = Black, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                            val expectedCount = templates.size
+                            Text(
+                                text = "${ verifiedKeys.count { it.value && it.key in templates.map(SubjectTemplate::key) } }/$expectedCount ders algılandı" +
+                                    if (report.detectedPublisher.isNotBlank()) " · ${report.detectedPublisher}" else "",
+                                color = Black,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.sp
+                            )
                             report.warnings.forEach {
                                 Text(it, color = Muted, fontSize = 11.sp)
                             }
-                            Text("${successItems.size} konu için doğru cevap kanıtı algılandı.",color = Black,fontSize = 11.sp)
-                            if (!successEvidenceValid) Text(
-                                "Ders sonuçlarıyla uyuşmayan konu doğruları başarı analizine aktarılmayacak.",
-                                color = Color(0xFFB42318), fontSize = 11.sp)
-                            Text("OCR ile okunan sayıları ve konuları kontrol et. Yanlış okunan dersin sürgüsünü düzelt.",
-                                color = Muted, fontSize = 11.sp)
+                            if (preservedOutcomes.isNotEmpty()) {
+                                Text(
+                                    text = "${preservedOutcomes.size} konu için doğru cevap kanıtı algılandı.",
+                                    color = Black,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            if (droppedOutcomeLessons.isNotEmpty()) {
+                                Text(
+                                    text = "${droppedOutcomeLessons.size} derste sürgü değiştirildiği için yalnızca o dersin konu doğruları güncellendi; diğer derslerin kazanımları korundu.",
+                                    color = DlColors.Warning,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            Text(
+                                text = "OCR ile okunan sayıları ve konuları kontrol et. Yanlış okunan dersin sürgüsünü veya -/+ düğmelerini düzelt.",
+                                color = Muted,
+                                fontSize = 11.sp
+                            )
                         }
                         Spacer(Modifier.height(16.dp))
                     }
                     if (selectedMethod == "Manuel Ekle" || reportResult != null) {
-                        Text("Ders sonuçları", color = Black, fontSize = 17.sp,
-                            fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = "Ders sonuçları",
+                            color = Black,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                         Spacer(Modifier.height(6.dp))
-                        Text("Sürgüleri kaydırarak doğru ve yanlış sayılarını ayarla. Boş ve net otomatik hesaplanır.",
-                            fontSize = 12.sp, color = Muted, lineHeight = 17.sp)
+                        Text(
+                            text = "Sürgüleri kaydırarak veya − / + düğmeleriyle doğru ve yanlış sayılarını hassasça ayarla.",
+                            fontSize = 12.sp,
+                            color = Muted,
+                            lineHeight = 17.sp
+                        )
                         Spacer(Modifier.height(13.dp))
                         if (examCategory == "Genel") {
                             val grouped = templates.groupBy { ExamStructure.groupName(examType, it.key) }
@@ -361,24 +862,43 @@ fun ExamEntryV3(
                                 val groupCorrect = items.sumOf { numbers[it.key]?.first ?: 0 }
                                 val groupWrong = items.sumOf { numbers[it.key]?.second ?: 0 }
                                 val count = items.sumOf { it.questions }
-                                val open = expanded[group] ?: (group == "Türkçe" || examType == "AYT" ||
-                                    selectedMethod == "Fotoğraf ile Ekle")
-                                Surface(Modifier.fillMaxWidth().padding(bottom = 11.dp)
-                                    .animateContentSize(animationSpec = tween(240)),
-                                    color = Paper, shape = RoundedCornerShape(21.dp),
-                                    border = BorderStroke(1.dp, Hairline)) {
+                                val open = expanded[group] ?: (group == "Türkçe" || examType != "TYT" ||
+                                    selectedMethod == "Fotoğraf ile Ekle" || editingExam != null)
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = 11.dp)
+                                        .animateContentSize(animationSpec = tween(240)),
+                                    color = Paper,
+                                    shape = RoundedCornerShape(21.dp),
+                                    border = BorderStroke(1.dp, Hairline)
+                                ) {
                                     Column(Modifier.padding(14.dp)) {
-                                        Row(Modifier.fillMaxWidth().clickable { expanded[group] = !open },
-                                            verticalAlignment = Alignment.CenterVertically) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clickable { expanded[group] = !open },
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
                                             Column(Modifier.weight(1f)) {
-                                                Text(group, fontWeight = FontWeight.SemiBold,
-                                                    color = Black, fontSize = 15.sp)
+                                                Text(
+                                                    text = group,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = Black,
+                                                    fontSize = 15.sp
+                                                )
                                                 Spacer(Modifier.height(4.dp))
-                                                Text("$count soru · ${LocalData.net(ExamRules.net(groupCorrect, groupWrong))} net",
-                                                    color = Muted, fontSize = 12.sp)
+                                                Text(
+                                                    text = "$count soru · ${LocalData.net(ExamRules.net(groupCorrect, groupWrong))} net",
+                                                    color = Muted,
+                                                    fontSize = 12.sp
+                                                )
                                             }
-                                            Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                                contentDescription = if (open) "Kapat" else "Dersleri aç", tint = Black)
+                                            Icon(
+                                                imageVector = if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                                contentDescription = if (open) "Kapat" else "Dersleri aç",
+                                                tint = Black
+                                            )
                                         }
                                         AnimatedVisibility(visible = open) {
                                             Column {
@@ -386,18 +906,25 @@ fun ExamEntryV3(
                                                 items.forEachIndexed { index, lesson ->
                                                     val values = numbers[lesson.key] ?: (0 to 0)
                                                     ScoreSliderRow(
-                                                        label = lesson.title, questions = lesson.questions,
-                                                        correct = values.first, wrong = values.second
+                                                        label = lesson.title,
+                                                        questions = lesson.questions,
+                                                        correct = values.first,
+                                                        wrong = values.second
                                                     ) { c, w ->
                                                         numbers[lesson.key] = c to w
-                                                        if (selectedMethod == "Fotoğraf ile Ekle")
+                                                        if (selectedMethod == "Fotoğraf ile Ekle") {
                                                             verifiedKeys[lesson.key] = true
+                                                        }
                                                     }
                                                     Spacer(Modifier.height(8.dp))
                                                     if (selectedMethod == "Fotoğraf ile Ekle" &&
-                                                        verifiedKeys[lesson.key] != true) {
-                                                        Text("Bu ders OCR ile okunamadı; rakamları kontrol edip doğrula.",
-                                                            color = Color(0xFFB42318), fontSize = 10.sp)
+                                                        verifiedKeys[lesson.key] != true
+                                                    ) {
+                                                        Text(
+                                                            text = "Bu ders OCR ile okunamadı; rakamları kontrol edip doğrula.",
+                                                            color = DlColors.Negative,
+                                                            fontSize = 10.sp
+                                                        )
                                                         TextButton(onClick = {
                                                             verifiedKeys[lesson.key] = true
                                                         }) {
@@ -405,13 +932,19 @@ fun ExamEntryV3(
                                                         }
                                                     }
                                                     LessonIssueButtons(
-                                                        lesson = SubjectScore(lesson.key, lesson.title,
-                                                            lesson.questions, values.first, values.second),
+                                                        lesson = SubjectScore(
+                                                            lesson.key, lesson.title,
+                                                            lesson.questions, values.first, values.second
+                                                        ),
                                                         issues = issueItems.filter { it.lessonKey == lesson.key },
                                                         onOpen = { kind -> editingIssue = lesson.key to kind }
                                                     )
-                                                    if (index < items.lastIndex)
-                                                        HorizontalDivider(color = Hairline, modifier = Modifier.padding(vertical = 10.dp))
+                                                    if (index < items.lastIndex) {
+                                                        HorizontalDivider(
+                                                            color = Hairline,
+                                                            modifier = Modifier.padding(vertical = 10.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -420,30 +953,58 @@ fun ExamEntryV3(
                             }
                         } else {
                             OutlinedTextField(
-                                value = branchSubject, onValueChange = { branchSubject = it.take(60) },
-                                label = { Text("Branş dersi") }, singleLine = true,
-                                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp))
+                                value = branchSubject,
+                                onValueChange = { branchSubject = it.take(60) },
+                                label = { Text("Branş dersi") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(15.dp)
+                            )
                             Spacer(Modifier.height(12.dp))
                             OutlinedTextField(
                                 value = branchCount,
-                                onValueChange = { branchCount = it.filter(Char::isDigit).take(3) },
-                                label = { Text("Toplam soru sayısı") }, singleLine = true,
-                                modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(15.dp))
+                                onValueChange = { raw ->
+                                    val digits = raw.filter(Char::isDigit).take(3)
+                                    branchCount = digits
+                                    val newCount = digits.toIntOrNull() ?: 0
+                                    val (clampedC, clampedW) = ExamEntryLogic.clampBranchScores(
+                                        newCount, branchCorrect, branchWrong
+                                    )
+                                    branchCorrect = clampedC
+                                    branchWrong = clampedW
+                                },
+                                label = { Text("Toplam soru sayısı") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(15.dp)
+                            )
                             Spacer(Modifier.height(12.dp))
-                            Surface(shape = RoundedCornerShape(20.dp), color = Paper,
-                                border = BorderStroke(1.dp, Hairline)) {
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = Paper,
+                                border = BorderStroke(1.dp, Hairline)
+                            ) {
                                 Column(Modifier.padding(14.dp)) {
-                                    ScoreSliderRow(branchSubject.ifBlank { "Branş" },
-                                        selectedCount, branchCorrect, branchWrong) { c, w ->
+                                    ScoreSliderRow(
+                                        label = branchSubject.ifBlank { "Branş" },
+                                        questions = selectedCount,
+                                        correct = branchCorrect,
+                                        wrong = branchWrong
+                                    ) { c, w ->
                                         branchCorrect = c
                                         branchWrong = w
                                     }
                                     Spacer(Modifier.height(8.dp))
                                     LessonIssueButtons(
-                                        lesson = SubjectScore("branch",
-                                            branchSubject.ifBlank { "Branş" }, selectedCount,
-                                            branchCorrect, branchWrong),
-                                        issues = issueItems.toList(),
+                                        lesson = SubjectScore(
+                                            "branch",
+                                            branchSubject.ifBlank { "Branş" },
+                                            selectedCount,
+                                            branchCorrect,
+                                            branchWrong
+                                        ),
+                                        issues = issueItems.filter { it.lessonKey == "branch" },
                                         onOpen = { kind -> editingIssue = "branch" to kind }
                                     )
                                 }
@@ -453,28 +1014,88 @@ fun ExamEntryV3(
                     if (selectedMethod == "Fotoğraf ile Ekle" && reportResult != null) {
                         Spacer(Modifier.height(14.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(checked = reviewedReport,
+                            Checkbox(
+                                checked = reviewedReport,
                                 onCheckedChange = { reviewedReport = it },
-                                colors = CheckboxDefaults.colors(checkedColor = Black))
-                            Text("Belge sonuçlarını ve konu detaylarını kontrol ettim",
-                                color = Black, fontSize = 12.sp, lineHeight = 17.sp,
-                                modifier = Modifier.weight(1f))
+                                colors = CheckboxDefaults.colors(checkedColor = Black)
+                            )
+                            Text(
+                                text = "Belge sonuçlarını ve konu detaylarını kontrol ettim",
+                                color = Black,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                     if (issueError != null) {
-                        Text(issueError, color = Color(0xFFB42318), fontSize = 11.sp)
+                        Text(issueError, color = DlColors.Negative, fontSize = 11.sp)
                     }
+
+                    Spacer(Modifier.height(22.dp))
+                    Text(
+                        text = "Süre bilgisi (isteğe bağlı)",
+                        color = Black,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        text = "Denemeyi kaç dakikada tamamladın? Hız ve süre analizinde kullanılır.",
+                        color = Muted,
+                        fontSize = 12.sp
+                    )
+                    Spacer(Modifier.height(9.dp))
+                    OutlinedTextField(
+                        value = durationMinutesText,
+                        onValueChange = { raw ->
+                            val clean = raw.filter(Char::isDigit).take(3)
+                            durationMinutesText = clean
+                            val mins = clean.toIntOrNull() ?: 0
+                            exactDurationSeconds = (mins * 60).coerceAtLeast(0)
+                        },
+                        label = {
+                            val official = ExamStructure.officialDurationMinutes(examType)
+                            Text("Tamamlama süresi (dk) · ÖSYM: $official dk")
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Timer, contentDescription = null, tint = Black)
+                        },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(15.dp)
+                    )
+                    if (lessonDurations.isNotEmpty()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Kronometreden ${lessonDurations.size} dersin süre dağılımı aktarıldı (${ExamChronometerLogic.formatShortDuration(exactDurationSeconds)}).",
+                            color = Muted,
+                            fontSize = 11.sp
+                        )
+                    }
+
                     Spacer(Modifier.height(23.dp))
-                    DifficultyPicker(selected = difficulty,
-                        onSelected = { difficulty = it })
+                    DifficultyPicker(
+                        selected = difficulty,
+                        onSelected = { difficulty = it }
+                    )
                     Spacer(Modifier.height(21.dp))
-                    Text("Deneme modu", color = Black, fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "Deneme modu",
+                        color = Black,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                     Spacer(Modifier.height(6.dp))
                     Text("Sınav sırasında nasıl hissettin?", color = Muted, fontSize = 12.sp)
                     Spacer(Modifier.height(11.dp))
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                    ) {
                         listOf("Sakin", "Normal", "Stresli", "Çok stresli").forEach { label ->
                             EntryChip(label, selected = mood == label) { mood = label }
                         }
@@ -485,79 +1106,199 @@ fun ExamEntryV3(
                 Column(Modifier.padding(horizontal = 19.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(if (saveEnabled) LocalData.net(ExamRules.net(correct, wrong)) + " net" else
-                                if (selectedMethod == "Manuel Ekle") "Net hesaplanıyor" else "Fotoğraf analizi hazırlanıyor",
-                                color = Black, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                            Text(if (saveEnabled) "$correct doğru · $wrong yanlış · $blanks boş" else
-                                if (selectedMethod == "Manuel Ekle") "Gerekli alanları doldur" else
-                                    "AI belge okuma henüz etkin değil",
-                                color = Muted, fontSize = 11.sp)
+                            Text(
+                                text = if (saveEnabled) {
+                                    LocalData.net(ExamRules.net(correct, wrong)) + " net"
+                                } else if (correct + wrong > 0) {
+                                    LocalData.net(ExamRules.net(correct, wrong)) + " net (Eksik bilgi)"
+                                } else {
+                                    "Net hesaplanıyor"
+                                },
+                                color = Black,
+                                fontSize = 21.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = statusSubtitle,
+                                color = if (saveEnabled) Muted else DlColors.Body,
+                                fontSize = 11.sp
+                            )
                         }
                     }
                     Spacer(Modifier.height(11.dp))
                     Surface(
                         onClick = {
                             if (!saveEnabled) return@Surface
-                            val ts = System.currentTimeMillis()
+                            val nowTs = System.currentTimeMillis()
+                            val recordId = editingExam?.id ?: nowTs
+                            val createdTs = editingExam?.createdAt ?: nowTs
+                            val finalDurationSec = if (exactDurationSeconds > 0) {
+                                exactDurationSeconds
+                            } else {
+                                (durationMinutesText.toIntOrNull() ?: 0) * 60
+                            }
+                            val allowedKeys = ExamEntryLogic.allowedLessonKeys(examCategory, examType, track)
+                            val finalLessonDurations = lessonDurations.filterKeys { it in allowedKeys }
+                            val finalIssues = if (examCategory == "Genel") {
+                                issueItems.filter { it.lessonKey in allowedKeys }
+                            } else {
+                                issueItems.filter { it.lessonKey == "branch" }.map {
+                                    it.copy(lessonName = branchSubject.trim().ifBlank { "Branş" })
+                                }
+                            }
                             val exam = ExamRecord(
-                                id = ts, name = examName.trim(), category = examCategory,
-                                examType = examType, subject = if (examCategory == "Branş") branchSubject.trim() else "",
-                                correct = correct, wrong = wrong, blank = blanks, createdAt = ts,
+                                id = recordId,
+                                name = examName.trim(),
+                                category = examCategory,
+                                examType = examType,
+                                subject = if (examCategory == "Branş") branchSubject.trim() else "",
+                                correct = correct,
+                                wrong = wrong,
+                                blank = blanks,
+                                createdAt = createdTs,
                                 track = if (examCategory == "Genel" && examType == "AYT") track else "",
                                 parts = if (examCategory == "Genel") parts else emptyList(),
-                                publisher = publisherName.trim(), examDate = examDate, mood = mood,
+                                publisher = publisherName.trim(),
+                                examDate = examDate,
+                                mood = mood,
                                 difficulty = difficulty,
-                                topicIssues = issueItems.toList(),
-                                topicOutcomes = if (selectedMethod == "Fotoğraf ile Ekle" &&
-                                    successEvidenceValid) successItems.toList() else emptyList(),
-                                source = if (selectedMethod == "Fotoğraf ile Ekle") "Belge OCR + kullanıcı onayı"
-                                    else "Manuel"
+                                topicIssues = finalIssues,
+                                topicOutcomes = preservedOutcomes,
+                                source = if (selectedMethod == "Fotoğraf ile Ekle") {
+                                    "Belge OCR + kullanıcı onayı"
+                                } else {
+                                    editingExam?.source ?: "Manuel"
+                                },
+                                durationSeconds = finalDurationSec,
+                                lessonDurationsSec = finalLessonDurations
                             )
-                            onSave(ExamEntrySubmission(exam, newLogo))
+                            onSave(
+                                ExamEntrySubmission(
+                                    exam = exam,
+                                    newPublisherLogo = newLogo,
+                                    editingExamId = editingExam?.id,
+                                    durationSeconds = finalDurationSec,
+                                    lessonDurationsSec = finalLessonDurations
+                                )
+                            )
                         },
                         enabled = saveEnabled,
                         color = if (saveEnabled) Black else Hairline,
                         shape = RoundedCornerShape(17.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(if (isSaving) "Kaydediliyor..." else "Denemeyi Kaydet",
-                            Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                        Text(
+                            text = when {
+                                isSaving -> "Kaydediliyor..."
+                                editingExam != null -> "Değişiklikleri Kaydet"
+                                else -> "Denemeyi Kaydet"
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 16.dp),
                             color = if (saveEnabled) Paper else Muted,
-                            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, fontSize = 14.sp)
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            fontSize = 14.sp
+                        )
                     }
                 }
             }
         }
     }
+
     editingIssue?.let { (key, kind) ->
-        val lesson = if (key == "branch") SubjectScore(
-            "branch", branchSubject.ifBlank { "Branş" }, selectedCount,
-            branchCorrect, branchWrong
-        ) else parts.firstOrNull { it.key == key }
+        val lesson = if (key == "branch") {
+            SubjectScore(
+                "branch",
+                branchSubject.ifBlank { "Branş" },
+                selectedCount,
+                branchCorrect,
+                branchWrong
+            )
+        } else {
+            parts.firstOrNull { it.key == key }
+        }
         if (lesson != null) {
-            ExamTopicEditor(lesson, kind, issueItems.toList(),
+            ExamTopicEditor(
+                lesson = lesson,
+                kind = kind,
+                initial = issueItems.toList(),
                 onDismiss = { editingIssue = null },
                 onChange = { updated ->
                     issueItems.clear()
                     issueItems.addAll(updated)
-                })
-        } else editingIssue = null
+                }
+            )
+        } else {
+            editingIssue = null
+        }
+    }
+
+    if (showDiscardConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDiscardConfirm = false },
+            containerColor = Paper,
+            titleContentColor = Black,
+            textContentColor = DlColors.Body,
+            title = {
+                Text("Değişikliklerden Çıkılsın mı?", fontWeight = FontWeight.Bold, fontSize = 18.sp)
+            },
+            text = {
+                Text("Kaydedilmemiş deneme bilgilerin var. Çıkarsan girdiğin veriler kaybolacak.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showDiscardConfirm = false
+                        onDismiss()
+                    }
+                ) {
+                    Text("Çık", color = DlColors.Negative, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardConfirm = false }) {
+                    Text("Devam Et", color = Black, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
     }
 }
 
 @Composable
-private fun EntryChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Surface(onClick = onClick, color = if (selected) Black else Soft,
-        shape = CircleShape) {
-        Text(label, Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            color = if (selected) Paper else Black, fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold)
+private fun EntryChip(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        color = if (selected) Black else Soft,
+        shape = CircleShape
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            color = when {
+                selected -> Paper
+                !enabled -> Muted
+                else -> Black
+            },
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold
+        )
     }
 }
 
 @Composable
 private fun ScoreSliderRow(
-    label: String, questions: Int, correct: Int, wrong: Int,
+    label: String,
+    questions: Int,
+    correct: Int,
+    wrong: Int,
     onChange: (Int, Int) -> Unit
 ) {
     val allowed = questions.coerceAtLeast(1)
@@ -565,73 +1306,295 @@ private fun ScoreSliderRow(
     val w = min(wrong, (questions - c).coerceAtLeast(0))
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, color = Black, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f))
-            Text("${LocalData.net(ExamRules.net(c, w))} net", color = Black,
-                fontSize = 13.sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.height(4.dp))
-        Text("$questions soru · ${(questions-c-w).coerceAtLeast(0)} boş",
-            fontSize = 11.sp, color = Muted)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Doğru $c", fontSize = 11.sp, color = Black, modifier = Modifier.width(75.dp))
-            Slider(
-                value = c.toFloat(), onValueChange = { raw ->
-                    val next = raw.roundToInt().coerceIn(0, questions.coerceAtLeast(0))
-                    onChange(next, min(w, questions - next))
-                }, valueRange = 0f..allowed.toFloat(),
-                enabled = questions > 0,
-                steps = (allowed - 1).coerceAtLeast(0),
-                modifier = Modifier.weight(1f).semantics { contentDescription = "$label doğru sayısı" },
-                colors = SliderDefaults.colors(thumbColor = Black,
-                    activeTrackColor = Black, inactiveTrackColor = Hairline)
+            Text(
+                text = label,
+                color = Black,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = "${LocalData.net(ExamRules.net(c, w))} net",
+                color = Black,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold
             )
         }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "$questions soru · ${(questions - c - w).coerceAtLeast(0)} boş",
+            fontSize = 11.sp,
+            color = Muted
+        )
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Yanlış $w", fontSize = 11.sp, color = Muted, modifier = Modifier.width(75.dp))
+            Text("Doğru $c", fontSize = 11.sp, color = Black, modifier = Modifier.width(64.dp))
+            SmallStepButton(
+                symbol = "−",
+                enabled = c > 0,
+                contentDesc = "$label doğru azalt"
+            ) {
+                val next = (c - 1).coerceAtLeast(0)
+                onChange(next, min(w, questions - next))
+            }
             Slider(
-                value = w.toFloat(), onValueChange = { raw ->
+                value = c.toFloat(),
+                onValueChange = { raw ->
+                    val next = raw.roundToInt().coerceIn(0, questions.coerceAtLeast(0))
+                    onChange(next, min(w, questions - next))
+                },
+                valueRange = 0f..allowed.toFloat(),
+                enabled = questions > 0,
+                steps = (allowed - 1).coerceAtLeast(0),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 4.dp)
+                    .semantics { contentDescription = "$label doğru sayısı" },
+                colors = SliderDefaults.colors(
+                    thumbColor = Black,
+                    activeTrackColor = Black,
+                    inactiveTrackColor = Hairline
+                )
+            )
+            SmallStepButton(
+                symbol = "+",
+                enabled = c < questions,
+                contentDesc = "$label doğru artır"
+            ) {
+                val next = (c + 1).coerceAtMost(questions.coerceAtLeast(0))
+                onChange(next, min(w, questions - next))
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Yanlış $w", fontSize = 11.sp, color = Muted, modifier = Modifier.width(64.dp))
+            SmallStepButton(
+                symbol = "−",
+                enabled = w > 0,
+                contentDesc = "$label yanlış azalt"
+            ) {
+                val next = (w - 1).coerceAtLeast(0)
+                onChange(min(c, questions - next), next)
+            }
+            Slider(
+                value = w.toFloat(),
+                onValueChange = { raw ->
                     val next = raw.roundToInt().coerceIn(0, questions.coerceAtLeast(0))
                     onChange(min(c, questions - next), next)
-                }, valueRange = 0f..allowed.toFloat(), enabled = questions > 0,
+                },
+                valueRange = 0f..allowed.toFloat(),
+                enabled = questions > 0,
                 steps = (allowed - 1).coerceAtLeast(0),
-                modifier = Modifier.weight(1f).semantics { contentDescription = "$label yanlış sayısı" },
-                colors = SliderDefaults.colors(thumbColor = Muted,
-                    activeTrackColor = Muted, inactiveTrackColor = Hairline)
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 4.dp)
+                    .semantics { contentDescription = "$label yanlış sayısı" },
+                colors = SliderDefaults.colors(
+                    thumbColor = Muted,
+                    activeTrackColor = Muted,
+                    inactiveTrackColor = Hairline
+                )
+            )
+            SmallStepButton(
+                symbol = "+",
+                enabled = w < questions,
+                contentDesc = "$label yanlış artır"
+            ) {
+                val next = (w + 1).coerceAtMost(questions.coerceAtLeast(0))
+                onChange(min(c, questions - next), next)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmallStepButton(
+    symbol: String,
+    enabled: Boolean,
+    contentDesc: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CircleShape,
+        color = Soft,
+        border = BorderStroke(1.dp, Hairline),
+        modifier = Modifier
+            .size(28.dp)
+            .semantics { contentDescription = contentDesc }
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = symbol,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (enabled) Black else Muted
             )
         }
     }
 }
 
 @Composable
-private fun PhotoImportPanel(photo: Uri?, onPick: () -> Unit) {
+private fun PhotoImportPanel(
+    documentUri: Uri?,
+    isPdf: Boolean,
+    onPickGallery: () -> Unit,
+    onTakeCamera: () -> Unit,
+    onPickPdf: () -> Unit,
+    onRescan: () -> Unit
+) {
     Surface(
-        color = Soft, shape = RoundedCornerShape(22.dp),
+        color = Soft,
+        shape = RoundedCornerShape(22.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Column(Modifier.padding(17.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(Icons.Rounded.PhotoLibrary, null, tint = Black, modifier = Modifier.size(32.dp))
+        Column(
+            modifier = Modifier.padding(17.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(
+                imageVector = if (isPdf) Icons.Rounded.Description else Icons.Rounded.PhotoLibrary,
+                contentDescription = null,
+                tint = Black,
+                modifier = Modifier.size(32.dp)
+            )
             Spacer(Modifier.height(11.dp))
-            Text("Sonuç belgeni seç", color = Black,
-                fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(
+                text = "Sonuç belgeni seç veya çek",
+                color = Black,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 15.sp
+            )
             Spacer(Modifier.height(8.dp))
-            Text("ML Kit belgeyi cihazında analiz eder. Okunamayan dersleri elle düzelt; kontrol etmeden kayıt yapılmaz.",
-                color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center, lineHeight = 17.sp)
-            if (photo != null) {
+            Text(
+                text = "ML Kit fotoğraf veya PDF karnesini cihazında analiz eder (TYT / AYT / YDT). Kontrol etmeden kayıt yapılmaz.",
+                color = Muted,
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+                lineHeight = 17.sp
+            )
+            if (documentUri != null) {
                 Spacer(Modifier.height(12.dp))
-                AsyncImage(model = photo, contentDescription = "Seçilen sonuç belgesi",
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp),
-                    contentScale = ContentScale.Fit)
+                if (isPdf) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Paper,
+                        border = BorderStroke(1.dp, Hairline),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Description, null, tint = Black, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "PDF Sonuç Belgesi Seçildi",
+                                color = Black,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                } else {
+                    AsyncImage(
+                        model = documentUri,
+                        contentDescription = "Seçilen sonuç belgesi",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 180.dp),
+                        contentScale = ContentScale.Fit
+                    )
+                }
             }
             Spacer(Modifier.height(13.dp))
-            Surface(onClick = onPick, shape = RoundedCornerShape(14.dp), color = Paper,
-                border = BorderStroke(1.dp, Hairline)) {
-                Row(Modifier.padding(horizontal = 19.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.AddAPhoto, null, tint = Black, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (photo == null) "Fotoğraf seç" else "Fotoğrafı değiştir",
-                        color = Black, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+            ) {
+                Surface(
+                    onClick = onPickGallery,
+                    shape = RoundedCornerShape(14.dp),
+                    color = Paper,
+                    border = BorderStroke(1.dp, Hairline)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.AddAPhoto, null, tint = Black, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = if (documentUri == null || isPdf) "Galeri" else "Fotoğraf Değiştir",
+                            color = Black,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                Surface(
+                    onClick = onTakeCamera,
+                    shape = RoundedCornerShape(14.dp),
+                    color = Paper,
+                    border = BorderStroke(1.dp, Hairline)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.CameraAlt, null, tint = Black, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Kamera",
+                            color = Black,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                Surface(
+                    onClick = onPickPdf,
+                    shape = RoundedCornerShape(14.dp),
+                    color = Paper,
+                    border = BorderStroke(1.dp, Hairline)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Rounded.Description, null, tint = Black, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "PDF Seç",
+                            color = Black,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+                if (documentUri != null) {
+                    Surface(
+                        onClick = onRescan,
+                        shape = RoundedCornerShape(14.dp),
+                        color = Paper,
+                        border = BorderStroke(1.dp, Hairline)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Rounded.Refresh, null, tint = Black, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Yeniden Tara",
+                                color = Black,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
             }
         }

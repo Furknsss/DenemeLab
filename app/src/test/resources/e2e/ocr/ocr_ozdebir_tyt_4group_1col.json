@@ -1,0 +1,62 @@
+{
+  "description": "Özdebir Yayınları TYT 4-group 1-column full-width report sheet.",
+  "publisher": "Özdebir",
+  "examType": "TYT",
+  "track": "",
+  "layout": "1col",
+  "imageWidth": 1000,
+  "rawText": "ÖZDEBİR YAYINLARI TYT TG-3 DENEME SINAVI SONUÇ BELGESİ\nTürkçe 40 33 5\nSosyal Bilimler 20 16 2\nTemel Matematik 40 31 5\nFen Bilimleri 20 15 3\nToplam 120 95 15",
+  "words": [
+    {"value": "ÖZDEBİR", "centerX": 140, "centerY": 60},
+    {"value": "YAYINLARI", "centerX": 280, "centerY": 60},
+    {"value": "TYT", "centerX": 400, "centerY": 60},
+    {"value": "TG-3", "centerX": 480, "centerY": 60},
+    {"value": "DENEME", "centerX": 590, "centerY": 60},
+    {"value": "SINAVI", "centerX": 710, "centerY": 60},
+
+    {"value": "Türkçe", "centerX": 160, "centerY": 160},
+    {"value": "40", "centerX": 520, "centerY": 160},
+    {"value": "33", "centerX": 660, "centerY": 160},
+    {"value": "5", "centerX": 800, "centerY": 160},
+
+    {"value": "Sosyal", "centerX": 140, "centerY": 230},
+    {"value": "Bilimler", "centerX": 250, "centerY": 230},
+    {"value": "20", "centerX": 520, "centerY": 230},
+    {"value": "16", "centerX": 660, "centerY": 230},
+    {"value": "2", "centerX": 800, "centerY": 230},
+
+    {"value": "Temel", "centerX": 140, "centerY": 300},
+    {"value": "Matematik", "centerX": 270, "centerY": 300},
+    {"value": "40", "centerX": 520, "centerY": 300},
+    {"value": "31", "centerX": 660, "centerY": 300},
+    {"value": "5", "centerX": 800, "centerY": 300},
+
+    {"value": "Fen", "centerX": 130, "centerY": 370},
+    {"value": "Bilimleri", "centerX": 240, "centerY": 370},
+    {"value": "20", "centerX": 520, "centerY": 370},
+    {"value": "15", "centerX": 660, "centerY": 370},
+    {"value": "3", "centerX": 800, "centerY": 370},
+
+    {"value": "Toplam", "centerX": 150, "centerY": 440},
+    {"value": "120", "centerX": 520, "centerY": 440},
+    {"value": "95", "centerX": 660, "centerY": 440},
+    {"value": "15", "centerX": 800, "centerY": 440}
+  ],
+  "expected": {
+    "examType": "TYT",
+    "track": "",
+    "publisher": "Özdebir",
+    "subtestCount": 4,
+    "totalQuestions": 120,
+    "totalCorrect": 95,
+    "totalWrong": 15,
+    "totalBlank": 10,
+    "totalNet": 91.25,
+    "counts": {
+      "tyt_turkce": [33, 5],
+      "tyt_sosyal": [16, 2],
+      "tyt_matematik": [31, 5],
+      "tyt_fen": [15, 3]
+    }
+  }
+}

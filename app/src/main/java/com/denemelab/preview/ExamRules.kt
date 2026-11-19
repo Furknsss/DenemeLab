@@ -19,6 +19,7 @@ object ExamRules {
             val expected = when (examType) {
                 "TYT" -> 120L
                 "AYT" -> 80L
+                "YDT" -> 80L
                 else -> return false
             }
             return total == expected

@@ -1,0 +1,610 @@
+{
+  "schemaVersion": 1,
+  "exportedAt": 1775865600000,
+  "appVersion": "0.8.0",
+  "exams": [
+    {
+      "id": 1001,
+      "name": "3D TYT TG-1",
+      "category": "Genel",
+      "examType": "TYT",
+      "subject": "",
+      "correct": 96,
+      "wrong": 13,
+      "blank": 11,
+      "createdAt": 1772812800000,
+      "track": "",
+      "parts": [
+        {
+          "key": "tyt_turkce",
+          "title": "Türkçe",
+          "questions": 40,
+          "correct": 33,
+          "wrong": 4
+        },
+        {
+          "key": "tyt_tarih",
+          "title": "Tarih",
+          "questions": 5,
+          "correct": 4,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_cografya",
+          "title": "Coğrafya",
+          "questions": 5,
+          "correct": 4,
+          "wrong": 0
+        },
+        {
+          "key": "tyt_felsefe",
+          "title": "Felsefe",
+          "questions": 5,
+          "correct": 4,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_din",
+          "title": "Din / Ek Felsefe",
+          "questions": 5,
+          "correct": 5,
+          "wrong": 0
+        },
+        {
+          "key": "tyt_mat",
+          "title": "Matematik",
+          "questions": 30,
+          "correct": 23,
+          "wrong": 4
+        },
+        {
+          "key": "tyt_geo",
+          "title": "Geometri",
+          "questions": 10,
+          "correct": 7,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_fizik",
+          "title": "Fizik",
+          "questions": 7,
+          "correct": 5,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_kimya",
+          "title": "Kimya",
+          "questions": 7,
+          "correct": 6,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_biyoloji",
+          "title": "Biyoloji",
+          "questions": 6,
+          "correct": 5,
+          "wrong": 0
+        }
+      ],
+      "publisher": "3D Yayınları",
+      "examDate": 1772755200000,
+      "mood": "İyi",
+      "source": "Belge OCR",
+      "difficulty": "Orta",
+      "durationSeconds": 9600,
+      "lessonDurationsSec": {
+        "tyt_turkce": 2500,
+        "tyt_tarih": 360,
+        "tyt_cografya": 360,
+        "tyt_felsefe": 360,
+        "tyt_din": 320,
+        "tyt_mat": 2900,
+        "tyt_geo": 1000,
+        "tyt_fizik": 650,
+        "tyt_kimya": 600,
+        "tyt_biyoloji": 550
+      },
+      "topicIssues": [
+        {
+          "lessonKey": "tyt_turkce",
+          "lessonName": "Türkçe",
+          "topic": "Paragrafta anlam",
+          "kind": "Yanlış",
+          "count": 3,
+          "reason": "Dikkat hatası",
+          "provenance": "Belge OCR"
+        },
+        {
+          "lessonKey": "tyt_mat",
+          "lessonName": "Matematik",
+          "topic": "Problemler",
+          "kind": "Yanlış",
+          "count": 2,
+          "reason": "Süre yetersizliği",
+          "provenance": "Belge OCR"
+        },
+        {
+          "lessonKey": "tyt_mat",
+          "lessonName": "Matematik",
+          "topic": "Problemler",
+          "kind": "Boş",
+          "count": 1,
+          "reason": "Süre yetersizliği",
+          "provenance": "Belge OCR"
+        }
+      ],
+      "topicOutcomes": [
+        {
+          "lessonKey": "tyt_turkce",
+          "lessonName": "Türkçe",
+          "topic": "Paragrafta anlam",
+          "correct": 17,
+          "wrong": 3,
+          "blank": 1,
+          "provenance": "Belge OCR"
+        },
+        {
+          "lessonKey": "tyt_mat",
+          "lessonName": "Matematik",
+          "topic": "Problemler",
+          "correct": 8,
+          "wrong": 2,
+          "blank": 1,
+          "provenance": "Belge OCR"
+        }
+      ]
+    },
+    {
+      "id": 1002,
+      "name": "Özdebir TYT TG-2",
+      "category": "Genel",
+      "examType": "TYT",
+      "subject": "",
+      "correct": 103,
+      "wrong": 11,
+      "blank": 6,
+      "createdAt": 1773676800000,
+      "track": "",
+      "parts": [
+        {
+          "key": "tyt_turkce",
+          "title": "Türkçe",
+          "questions": 40,
+          "correct": 35,
+          "wrong": 3
+        },
+        {
+          "key": "tyt_tarih",
+          "title": "Tarih",
+          "questions": 5,
+          "correct": 4,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_cografya",
+          "title": "Coğrafya",
+          "questions": 5,
+          "correct": 4,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_felsefe",
+          "title": "Felsefe",
+          "questions": 5,
+          "correct": 5,
+          "wrong": 0
+        },
+        {
+          "key": "tyt_din",
+          "title": "Din / Ek Felsefe",
+          "questions": 5,
+          "correct": 5,
+          "wrong": 0
+        },
+        {
+          "key": "tyt_mat",
+          "title": "Matematik",
+          "questions": 30,
+          "correct": 25,
+          "wrong": 3
+        },
+        {
+          "key": "tyt_geo",
+          "title": "Geometri",
+          "questions": 10,
+          "correct": 8,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_fizik",
+          "title": "Fizik",
+          "questions": 7,
+          "correct": 6,
+          "wrong": 1
+        },
+        {
+          "key": "tyt_kimya",
+          "title": "Kimya",
+          "questions": 7,
+          "correct": 6,
+          "wrong": 0
+        },
+        {
+          "key": "tyt_biyoloji",
+          "title": "Biyoloji",
+          "questions": 6,
+          "correct": 5,
+          "wrong": 1
+        }
+      ],
+      "publisher": "Özdebir",
+      "examDate": 1773619200000,
+      "mood": "İyi",
+      "source": "Belge OCR",
+      "difficulty": "Orta-Zor",
+      "durationSeconds": 9300,
+      "lessonDurationsSec": {
+        "tyt_turkce": 2400,
+        "tyt_tarih": 350,
+        "tyt_cografya": 350,
+        "tyt_felsefe": 340,
+        "tyt_din": 310,
+        "tyt_mat": 2800,
+        "tyt_geo": 950,
+        "tyt_fizik": 620,
+        "tyt_kimya": 600,
+        "tyt_biyoloji": 580
+      },
+      "topicIssues": [
+        {
+          "lessonKey": "tyt_turkce",
+          "lessonName": "Türkçe",
+          "topic": "Yazım kuralları",
+          "kind": "Yanlış",
+          "count": 1,
+          "reason": "Bilgi eksikliği",
+          "provenance": "Belge OCR"
+        },
+        {
+          "lessonKey": "tyt_mat",
+          "lessonName": "Matematik",
+          "topic": "Problemler",
+          "kind": "Yanlış",
+          "count": 1,
+          "reason": "İşlem hatası",
+          "provenance": "Belge OCR"
+        }
+      ],
+      "topicOutcomes": [
+        {
+          "lessonKey": "tyt_turkce",
+          "lessonName": "Türkçe",
+          "topic": "Paragrafta anlam",
+          "correct": 19,
+          "wrong": 1,
+          "blank": 0,
+          "provenance": "Belge OCR"
+        },
+        {
+          "lessonKey": "tyt_mat",
+          "lessonName": "Matematik",
+          "topic": "Problemler",
+          "correct": 10,
+          "wrong": 1,
+          "blank": 0,
+          "provenance": "Belge OCR"
+        }
+      ]
+    },
+    {
+      "id": 1003,
+      "name": "Bilgi Sarmal AYT SAY-1",
+      "category": "Genel",
+      "examType": "AYT",
+      "subject": "",
+      "correct": 67,
+      "wrong": 7,
+      "blank": 6,
+      "createdAt": 1774108800000,
+      "track": "SAY",
+      "parts": [
+        {
+          "key": "ayt_mat",
+          "title": "Matematik",
+          "questions": 40,
+          "correct": 34,
+          "wrong": 3
+        },
+        {
+          "key": "ayt_fiz",
+          "title": "Fizik",
+          "questions": 14,
+          "correct": 11,
+          "wrong": 2
+        },
+        {
+          "key": "ayt_kim",
+          "title": "Kimya",
+          "questions": 13,
+          "correct": 11,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_biy",
+          "title": "Biyoloji",
+          "questions": 13,
+          "correct": 11,
+          "wrong": 1
+        }
+      ],
+      "publisher": "Bilgi Sarmal",
+      "examDate": 1774051200000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta-Zor",
+      "durationSeconds": 10200,
+      "lessonDurationsSec": {
+        "ayt_mat": 5100,
+        "ayt_fiz": 1900,
+        "ayt_kim": 1600,
+        "ayt_biy": 1600
+      },
+      "topicIssues": [
+        {
+          "lessonKey": "ayt_mat",
+          "lessonName": "Matematik",
+          "topic": "İntegral",
+          "kind": "Yanlış",
+          "count": 2,
+          "reason": "İşlem hatası",
+          "provenance": "Manuel"
+        },
+        {
+          "lessonKey": "ayt_fiz",
+          "lessonName": "Fizik",
+          "topic": "Elektrik alan",
+          "kind": "Yanlış",
+          "count": 1,
+          "reason": "Bilgi eksikliği",
+          "provenance": "Manuel"
+        }
+      ],
+      "topicOutcomes": []
+    },
+    {
+      "id": 1004,
+      "name": "Limit AYT EA-1",
+      "category": "Genel",
+      "examType": "AYT",
+      "subject": "",
+      "correct": 61,
+      "wrong": 9,
+      "blank": 10,
+      "createdAt": 1774454400000,
+      "track": "EA",
+      "parts": [
+        {
+          "key": "ayt_mat",
+          "title": "Matematik",
+          "questions": 40,
+          "correct": 28,
+          "wrong": 5
+        },
+        {
+          "key": "ayt_edeb",
+          "title": "Türk Dili ve Edebiyatı",
+          "questions": 24,
+          "correct": 20,
+          "wrong": 2
+        },
+        {
+          "key": "ayt_tar1",
+          "title": "Tarih-1",
+          "questions": 10,
+          "correct": 8,
+          "wrong": 1
+        },
+        {
+          "key": "ayt_cog1",
+          "title": "Coğrafya-1",
+          "questions": 6,
+          "correct": 5,
+          "wrong": 1
+        }
+      ],
+      "publisher": "Limit Yayınları",
+      "examDate": 1774396800000,
+      "mood": "Normal",
+      "source": "Manuel",
+      "difficulty": "Orta",
+      "durationSeconds": 9900,
+      "lessonDurationsSec": {
+        "ayt_mat": 4800,
+        "ayt_edeb": 2700,
+        "ayt_tar1": 1400,
+        "ayt_cog1": 1000
+      },
+      "topicIssues": [],
+      "topicOutcomes": []
+    },
+    {
+      "id": 1005,
+      "name": "345 YDT Deneme 1",
+      "category": "Genel",
+      "examType": "YDT",
+      "subject": "",
+      "correct": 72,
+      "wrong": 5,
+      "blank": 3,
+      "createdAt": 1774713600000,
+      "track": "",
+      "parts": [
+        {
+          "key": "ydt_dil",
+          "title": "Yabancı Dil (YDT)",
+          "questions": 80,
+          "correct": 72,
+          "wrong": 5
+        }
+      ],
+      "publisher": "345 Yayınları",
+      "examDate": 1774656000000,
+      "mood": "İyi",
+      "source": "Manuel",
+      "difficulty": "Kolay-Orta",
+      "durationSeconds": 6400,
+      "lessonDurationsSec": {
+        "ydt_dil": 6400
+      },
+      "topicIssues": [],
+      "topicOutcomes": []
+    },
+    {
+      "id": 1006,
+      "name": "Apotemi Matematik Branş 1",
+      "category": "Branş",
+      "examType": "TYT",
+      "subject": "Matematik",
+      "correct": 33,
+      "wrong": 4,
+      "blank": 3,
+      "createdAt": 1774972800000,
+      "track": "",
+      "parts": [],
+      "publisher": "Apotemi",
+      "examDate": 1774915200000,
+      "mood": "Odaklı",
+      "source": "Manuel",
+      "difficulty": "Zor",
+      "durationSeconds": 3300,
+      "lessonDurationsSec": {
+        "branch": 3300
+      },
+      "topicIssues": [
+        {
+          "lessonKey": "branch",
+          "lessonName": "Matematik",
+          "topic": "Problemler",
+          "kind": "Yanlış",
+          "count": 2,
+          "reason": "Yorumlama",
+          "provenance": "Manuel"
+        },
+        {
+          "lessonKey": "branch",
+          "lessonName": "Matematik",
+          "topic": "Olasılık",
+          "kind": "Boş",
+          "count": 2,
+          "reason": "Bilgi eksikliği",
+          "provenance": "Manuel"
+        }
+      ],
+      "topicOutcomes": []
+    }
+  ],
+  "questions": [
+    {
+      "id": 2001,
+      "title": "Türev ekstremum nokta yorum sorusu",
+      "subject": "Matematik",
+      "topic": "Türev uygulamaları",
+      "source": "Bilgi Sarmal AYT",
+      "outcome": "Yanlış",
+      "correctStreak": 0,
+      "createdAt": 1773187200000,
+      "questionImageFile": "question-images/q_2001_front.jpg",
+      "solutionImageFile": "question-images/q_2001_sol.jpg",
+      "note": "f'(x) işaret tablosunda çift katlı kökü atlama.",
+      "reviewStage": 0,
+      "nextReviewAt": 1773273600000,
+      "lastReviewedAt": 1773187200000
+    },
+    {
+      "id": 2002,
+      "title": "Optik küresel ayna görüntü boyu",
+      "subject": "Fizik",
+      "topic": "Aynalar",
+      "source": "3D TYT",
+      "outcome": "Boş",
+      "correctStreak": 1,
+      "createdAt": 1773360000000,
+      "questionImageFile": "question-images/q_2002_front.jpg",
+      "solutionImageFile": "",
+      "note": "Odak ile tepe noktası arası sanal ve büyük görüntü.",
+      "reviewStage": 1,
+      "nextReviewAt": 1773705600000,
+      "lastReviewedAt": 1773446400000
+    },
+    {
+      "id": 2003,
+      "title": "Paragrafta düşünceyi geliştirme yolları",
+      "subject": "Türkçe",
+      "topic": "Paragrafta anlam",
+      "source": "Özdebir TYT",
+      "outcome": "Yanlış",
+      "correctStreak": 2,
+      "createdAt": 1773532800000,
+      "questionImageFile": "question-images/q_2003_front.jpg",
+      "solutionImageFile": "question-images/q_2003_sol.jpg",
+      "note": "Tanık gösterme ile örnekleme farkına dikkat et.",
+      "reviewStage": 2,
+      "nextReviewAt": 1774483200000,
+      "lastReviewedAt": 1773878400000
+    },
+    {
+      "id": 2004,
+      "title": "Elektrokimyasal pil potansiyeli Nernst",
+      "subject": "Kimya",
+      "topic": "Kimya ve elektrik",
+      "source": "Apotemi AYT",
+      "outcome": "Yanlış",
+      "correctStreak": 3,
+      "createdAt": 1773705600000,
+      "questionImageFile": "question-images/q_2004_front.jpg",
+      "solutionImageFile": "question-images/q_2004_sol.jpg",
+      "note": "Derişim pili anot/katot yönü ve elektron akışı.",
+      "reviewStage": 3,
+      "nextReviewAt": 1775779200000,
+      "lastReviewedAt": 1774569600000
+    }
+  ],
+  "focusCompletions": [
+    {
+      "id": "Genel|TYT||tyt_mat|problemler",
+      "topicName": "Problemler",
+      "lessonName": "Matematik",
+      "completedAt": 1773187200000,
+      "baselineExamDate": 1772755200000,
+      "baselineExamNet": 92.75,
+      "baselineExamId": 1001
+    },
+    {
+      "id": "Genel|AYT|SAY|ayt_mat|integral",
+      "topicName": "İntegral",
+      "lessonName": "Matematik",
+      "completedAt": 1774224000000,
+      "baselineExamDate": 1774051200000,
+      "baselineExamNet": 65.25,
+      "baselineExamId": 1003
+    }
+  ],
+  "target": {
+    "university": "İSTANBUL TEKNİK ÜNİVERSİTESİ",
+    "department": "Bilgisayar Mühendisliği (İngilizce)",
+    "targetRank": "1150",
+    "schoolGrade": "94.0",
+    "programCode": 105510597,
+    "universityType": "Devlet",
+    "language": "İngilizce",
+    "scholarship": "Ücretsiz",
+    "scoreType": "SAY",
+    "brokenObp": false
+  },
+  "profile": {
+    "firstName": "Elif",
+    "surname": "Yılmaz",
+    "grade": "12. Sınıf",
+    "pictureUri": "profile-avatars/elif.jpg"
+  }
+}

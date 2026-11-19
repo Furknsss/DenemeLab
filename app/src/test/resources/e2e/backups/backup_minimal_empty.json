@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "exportedAt": 1775800000000,
+  "appVersion": "0.8.0",
+  "exams": [],
+  "questions": [],
+  "focusCompletions": [],
+  "target": {
+    "university": "",
+    "department": "",
+    "targetRank": "",
+    "schoolGrade": "",
+    "programCode": 0,
+    "universityType": "",
+    "language": "",
+    "scholarship": "",
+    "scoreType": "",
+    "brokenObp": false
+  },
+  "profile": {
+    "firstName": "",
+    "surname": "",
+    "grade": "Seçilmedi",
+    "pictureUri": ""
+  }
+}
