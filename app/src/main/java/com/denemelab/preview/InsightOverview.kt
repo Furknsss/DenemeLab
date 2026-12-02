@@ -44,7 +44,8 @@ fun InsightOverview(exams: List<ExamRecord>, category: String, onCategory: (Stri
     LaunchedEffect(all,selected,window,evidenceRefresh) {
         if(evidenceRefresh || selected==null) return@LaunchedEffect
         enriched=withContext(Dispatchers.IO) {
-            all.filter(selected::contains).sortedWith(compareBy<ExamRecord>{it.examDate}.thenBy{it.createdAt}.thenBy{it.id})
+            all.filter { selected.contains(it) && ExamRules.validCounts(it.category,it.examType,it.subject,it.correct,it.wrong,it.blank) }
+                .distinctBy { it.id }.sortedWith(compareBy<ExamRecord>{it.examDate}.thenBy{it.createdAt}.thenBy{it.id})
                 .takeLast(window).map { QuestionEvidenceAnalytics.enrich(context,it) }
         }
     }
