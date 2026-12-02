@@ -148,6 +148,25 @@ private fun DenemeLabApp() {
     var analysisMode by remember { mutableStateOf("Genel") }
     var progressScope by remember { mutableStateOf("TYT") }
 
+    var cloudAutoEnabled by remember { mutableStateOf(CloudArchiveSync.autoEnabled(context)) }
+    val syncExamSnapshot = exams.toList()
+    LaunchedEffect(syncExamSnapshot, cloudAutoEnabled, savingExam, showAddExam, showSettingsDialog, openedExam?.id) {
+        if (!cloudAutoEnabled || savingExam || showAddExam || showSettingsDialog || openedExam != null) return@LaunchedEffect
+        kotlinx.coroutines.delay(1500)
+        try {
+            val result = CloudArchiveSync.sync(context)
+            if (result.changedLocally) {
+                val updated = LocalData.loadExams(context)
+                exams.clear()
+                exams.addAll(updated)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Toast.makeText(context, e.localizedMessage ?: "Bulut eşitleme tamamlanamadı; yerel arşiv korundu.", Toast.LENGTH_LONG).show()
+        }
+    }
+
     LaunchedEffect(target.programCode) {
         if (target.programCode > 0) {
             selectedProgram = try {
@@ -396,7 +415,7 @@ private fun DenemeLabApp() {
                                     finalRecord.publisher,
                                     submission.newPublisherLogo
                                 )
-                                LocalData.saveExams(context, updatedList)
+                                LocalData.saveExams(context, updatedList, expected = previousExams)
                             }
                         }
                         savingExam = false
@@ -471,7 +490,17 @@ private fun DenemeLabApp() {
                 LocalData.saveReduceMotion(context, it)
             },
             onDismiss = { showSettingsDialog = false },
+            onCloudChanged = {
+                cloudAutoEnabled = CloudArchiveSync.autoEnabled(context)
+                val latest = LocalData.loadExams(context)
+                if (exams.toList().sortedBy { it.id } != latest.sortedBy { it.id }) {
+                    exams.clear()
+                    exams.addAll(latest)
+                }
+            },
             onBackupRestored = {
+                CloudArchiveSync.setAutoEnabled(context, false)
+                cloudAutoEnabled = false
                 exams.clear()
                 exams.addAll(LocalData.loadExams(context))
                 questions.clear()
@@ -535,8 +564,9 @@ private fun DenemeLabApp() {
                 showAddExam = true
             },
             onDelete = { exam ->
-                val remaining = exams.filterNot { it.id == exam.id }
-                if (LocalData.saveExams(context, remaining)) {
+                val before = exams.toList()
+                val remaining = before.filterNot { it.id == exam.id }
+                if (LocalData.saveExams(context, remaining, expected = before)) {
                     exams.clear()
                     exams.addAll(remaining)
                     openedExam = null
