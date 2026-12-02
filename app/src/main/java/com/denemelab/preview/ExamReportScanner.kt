@@ -110,8 +110,9 @@ object ExamReportScanner {
     private fun decodeUprightPhoto(context: Context, uri: Uri): Bitmap {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            ?: throw IOException("Fotoğraf açılamadı.")
+        (resolver.openInputStream(uri) ?: throw IOException("Fotoğraf açılamadı.")).use {
+            BitmapFactory.decodeStream(it, null, bounds)
+        }
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("Fotoğraf biçimi okunamadı.")
         val orientation = runCatching {
             resolver.openInputStream(uri)?.use {
