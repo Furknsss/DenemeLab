@@ -142,7 +142,7 @@ private fun DenemeLabApp() {
             }
         }
     }
-    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         pendingRestore = uri
     }
     val initial = loaded
@@ -165,7 +165,7 @@ private fun DenemeLabApp() {
                     TextButton(enabled = !recoveryWorking, onClick = { export.launch("denemelab_arsiv_kurtarma.json") }) {
                         Text("Ham kurtarma kopyasını kaydet")
                     }
-                    TextButton(enabled = !recoveryWorking, onClick = { import.launch(arrayOf("application/json", "text/plain")) }) {
+                    TextButton(enabled = !recoveryWorking, onClick = { importPicker.launch(arrayOf("application/json", "text/plain")) }) {
                         Text("Doğrulanmış JSON yedeğinden kurtar")
                     }
                     TextButton(enabled = !recoveryWorking, onClick = { attempt++ }) { Text("Tekrar kontrol et") }
