@@ -6,6 +6,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -515,6 +517,14 @@ private fun PerformanceLaboratory(history: List<ExamRecord>, scope: AnalysisScop
             MetricLabel("Eğim (yp/deneme)", format(profile.slopePerExam), Modifier.weight(1f))
             MetricLabel("İşaretleme doğruluğu (%)", format(profile.accuracy), Modifier.weight(1f))
         }
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricLabel("Orta %50 aralığı",
+                if (profile.lowerQuartile != null && profile.upperQuartile != null)
+                    "${format(profile.lowerQuartile)}–${format(profile.upperQuartile)}" else "—",
+                Modifier.weight(1f))
+            MetricLabel("İşaretleme oranı (%)", format(profile.attemptRate), Modifier.weight(1f))
+        }
         Spacer(Modifier.height(18.dp))
         val total = profile.correct + profile.wrong + profile.blank
         if (total > 0L) {
@@ -545,10 +555,69 @@ private fun PerformanceLaboratory(history: List<ExamRecord>, scope: AnalysisScop
             fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Black)
         Text("${profile.timedCount} süreli deneme · En az 8 eşleşmiş ve değişken gözlem gerekir.",
             fontSize = 11.sp, color = Grey, lineHeight = 16.sp)
+        if (profile.timedObservations.size >= 2) {
+            Spacer(Modifier.height(12.dp))
+            TimingScatterPlot(profile.timedObservations, reduceMotion)
+        }
         Spacer(Modifier.height(7.dp))
         Text("yp: yüzde puan. Sapma için en az 3, eğim için en az 5 deneme gerekir. Eğim bir gelecek tahmini değildir; korelasyon nedensellik göstermez.",
             fontSize = 10.sp, color = Grey, lineHeight = 15.sp)
     }
+}
+
+@Composable
+private fun TimingScatterPlot(points: List<TimedObservation>, reduceMotion: Boolean) {
+    var selected by remember(points) { mutableStateOf<Long?>(null) }
+    var revealed by remember(points, reduceMotion) { mutableStateOf(reduceMotion) }
+    LaunchedEffect(points, reduceMotion) { revealed = true }
+    val alpha by animateFloatAsState(if (revealed) 1f else 0f, tween(if (reduceMotion) 0 else 360), label = "scatter")
+    val minX = points.minOf { it.secondsPerQuestion }
+    val maxX = points.maxOf { it.secondsPerQuestion }
+    val minY = points.minOf { it.netRate }
+    val maxY = points.maxOf { it.netRate }
+    val xPad = ((maxX - minX) * 0.1).coerceAtLeast(1.0)
+    val yPad = ((maxY - minY) * 0.1).coerceAtLeast(1.0)
+    fun coordinate(point: TimedObservation, width: Float, height: Float, padding: Float): Offset {
+        val x = ((point.secondsPerQuestion - minX + xPad) / (maxX - minX + 2 * xPad)).toFloat()
+        val y = ((point.netRate - minY + yPad) / (maxY - minY + 2 * yPad)).toFloat()
+        return Offset(padding + x * (width - 2 * padding).coerceAtLeast(1f),
+            height - padding - y * (height - 2 * padding).coerceAtLeast(1f))
+    }
+    Text("NET ORANI (%)", color = Grey, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+    Canvas(Modifier.fillMaxWidth().height(164.dp)
+        .semantics { contentDescription = "Süre ve net dağılımı, ${points.size} deneme" }
+        .pointerInput(points) {
+            detectTapGestures { tap ->
+                val nearest = points.minByOrNull {
+                    val c = coordinate(it, size.width.toFloat(), size.height.toFloat(), 14.dp.toPx())
+                    (tap.x - c.x) * (tap.x - c.x) + (tap.y - c.y) * (tap.y - c.y)
+                }
+                selected = nearest?.examId
+            }
+        }) {
+        val pad = 14.dp.toPx()
+        for (i in 0..4) {
+            val y = pad + (size.height - 2 * pad).coerceAtLeast(1f) * i / 4f
+            drawLine(Border, Offset(pad, y), Offset(size.width - pad, y), strokeWidth = 1.dp.toPx())
+        }
+        points.forEach { point ->
+            val center = coordinate(point, size.width, size.height, pad)
+            val active = selected == point.examId
+            if (active) drawCircle(Black.copy(alpha = 0.13f * alpha), 10.dp.toPx(), center)
+            drawCircle(if (active) Black else Grey, if (active) 5.dp.toPx() else 3.5.dp.toPx(), center, alpha = alpha)
+        }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("${LocalData.net(minX)} sn/soru", fontSize = 10.sp, color = Grey)
+        Text("${LocalData.net(maxX)} sn/soru", fontSize = 10.sp, color = Grey)
+    }
+    val active = points.firstOrNull { it.examId == selected }
+    Spacer(Modifier.height(8.dp))
+    Text(
+        active?.let { "${it.label} · ${LocalData.net(it.secondsPerQuestion)} sn/soru · %${LocalData.net(it.netRate)} net oranı" }
+            ?: "Noktalara dokunarak deneme değerlerini incele.",
+        color = Black, fontSize = 11.sp, lineHeight = 16.sp
+    )
 }
 
 @Composable
