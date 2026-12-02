@@ -54,8 +54,8 @@ private fun QuestionEvidenceSection(exam: ExamRecord, section: EvidenceSection) 
     var lastPage by remember { mutableStateOf("1") }
     var firstNumber by remember { mutableStateOf("1") }
     var columns by remember { mutableIntStateOf(2) }
-    var booklet by remember { mutableStateOf("A") }
-    var reportBooklet by remember { mutableStateOf("A") }
+    var booklet by remember { mutableStateOf("") }
+    var reportBooklet by remember { mutableStateOf("") }
     var answerKey by remember { mutableStateOf("") }
     var student by remember { mutableStateOf("") }
     var keyCandidates by remember { mutableStateOf(emptyList<String>()) }
@@ -99,6 +99,13 @@ private fun QuestionEvidenceSection(exam: ExamRecord, section: EvidenceSection) 
             listOf("Tümü","Yanlış","Boş","Doğru").forEach { label ->
                 FilterChip(filter == label,{ filter = label; index = 0 },label = { Text(label) })
             }
+        }
+        val topics = evidence.rows.groupBy { it.crop.topic.ifBlank { "Etiketlenmemiş" } }
+        topics.entries.sortedByDescending { entry -> entry.value.count { it.answer.outcome != "Doğru" } }.forEach { (topic,rows) ->
+            val wrong = rows.count { it.answer.outcome=="Yanlış" }
+            val blank = rows.count { it.answer.outcome=="Boş" }
+            Text(topic + " · " + rows.size + " soru · " + wrong + " Y / " + blank + " B",
+                fontSize=11.sp,color=DlColors.Muted)
         }
         val visible = evidence.rows.filter { filter == "Tümü" || it.answer.outcome == filter }
         if (visible.isNotEmpty()) {
@@ -168,6 +175,18 @@ private fun QuestionEvidenceSection(exam: ExamRecord, section: EvidenceSection) 
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
             TextButton(onClick={index=(position-1).coerceAtLeast(0)}){Text("Önceki")}
             TextButton(onClick={index=(position+1).coerceAtMost(crops.lastIndex)}){Text("Sonraki")}
+        }
+        val suggestions = remember(crop.text,section) { QuestionEvidenceMatching.topicCandidates(section,crop.text) }
+        if (suggestions.isNotEmpty()) {
+            Text("OCR konu adayları · doğrulamak için seç", fontSize=11.sp,color=DlColors.Muted)
+            Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                suggestions.forEach { topic ->
+                    FilterChip(crop.topic==topic,{
+                        crops=crops.toMutableList().apply { set(position,crop.copy(topic=topic)) }
+                        confirmed=false
+                    },label={Text(topic)})
+                }
+            }
         }
         OutlinedTextField(crop.topic,{v->crops=crops.toMutableList().apply { set(position,crop.copy(topic=v)) };confirmed=false},
             label={Text("Konu (doğrulanmış)")},modifier=Modifier.fillMaxWidth())
