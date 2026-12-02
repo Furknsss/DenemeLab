@@ -6,6 +6,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.snap
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -435,7 +439,8 @@ fun DlInteractiveTrendChart(
     modifier: Modifier = Modifier,
     height: Dp = 190.dp,
     reduceMotion: Boolean = false,
-    valueFormatter: (Double) -> String = { LocalData.net(it) }
+    valueFormatter: (Double) -> String = { LocalData.net(it) },
+    valueUnit: String = "net"
 ) {
     val validPoints = remember(points) { points.filter { it.value.isFinite() } }
     if (validPoints.size < 2) {
@@ -461,7 +466,7 @@ fun DlInteractiveTrendChart(
     }
     val progress by animateFloatAsState(
         targetValue = if (revealed) 1f else 0f,
-        animationSpec = tween(durationMillis = if (reduceMotion) 0 else 420),
+        animationSpec = if (reduceMotion) snap() else spring(dampingRatio = 1f, stiffness = 100f),
         label = "dlTrendReveal"
     )
 
@@ -482,8 +487,8 @@ fun DlInteractiveTrendChart(
     val pointLabelStyle = remember { TextStyle(fontSize = 10.sp, color = DlColors.Muted, fontWeight = FontWeight.Medium) }
     val selectedPointStyle = remember { TextStyle(fontSize = 10.sp, color = DlColors.Ink, fontWeight = FontWeight.Bold) }
 
-    val accessibilityText = remember(validPoints) {
-        validPoints.joinToString(", ") { "${it.label}: ${valueFormatter(it.value)} net" }
+    val accessibilityText = remember(validPoints, valueUnit) {
+        validPoints.joinToString(", ") { "${it.label}: ${valueFormatter(it.value)} $valueUnit" }
     }
 
     Column(
@@ -492,6 +497,7 @@ fun DlInteractiveTrendChart(
             .semantics { contentDescription = "Gelişim grafiği: $accessibilityText" }
     ) {
         val active = selectedIndex?.let { validPoints.getOrNull(it) }
+        Box(Modifier.fillMaxWidth().height(58.dp)) {
         if (active != null) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -506,7 +512,7 @@ fun DlInteractiveTrendChart(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "${active.label} • ${valueFormatter(active.value)} net",
+                            text = "${active.label} • ${valueFormatter(active.value)} $valueUnit",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                             color = Color.White,
@@ -535,11 +541,13 @@ fun DlInteractiveTrendChart(
             }
         } else {
             Text(
-                text = "Değerleri incelemek için grafikteki noktalara dokun",
+                text = "Grafiğe dokun veya parmağını yatay kaydır",
                 fontSize = 10.sp,
                 color = DlColors.Muted,
                 modifier = Modifier.padding(vertical = 4.dp)
             )
+        }
+
         }
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -559,6 +567,17 @@ fun DlInteractiveTrendChart(
                             abs(tap.x - px)
                         }
                         selectedIndex = if (nearest == selectedIndex) null else nearest
+                    }
+                }
+                .pointerInput(validPoints) {
+                    fun selectAt(x: Float) {
+                        val left = 38.dp.toPx()
+                        val width = (size.width - left - 14.dp.toPx()).coerceAtLeast(1f)
+                        selectedIndex = (((x - left) / width) * validPoints.lastIndex)
+                            .roundToInt().coerceIn(0, validPoints.lastIndex)
+                    }
+                    detectHorizontalDragGestures(onDragStart = { selectAt(it.x) }) { change, _ ->
+                        selectAt(change.position.x)
                     }
                 }
         ) {
@@ -600,7 +619,7 @@ fun DlInteractiveTrendChart(
                 val x = plotLeft + idx * stepX
                 val norm = ((pt.value - minTick) / range).toFloat().coerceIn(0f, 1f)
                 val targetY = plotBottom - norm * plotHeight
-                val animY = plotBottom - (plotBottom - targetY) * progress
+                val animY = plotBottom - (plotBottom - targetY) * progress.coerceIn(0f, 1f)
                 Offset(x, animY)
             }
 
@@ -700,6 +719,12 @@ fun DlInteractiveTrendChart(
             }
         }
 
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = { selectedIndex = ((selectedIndex ?: 1) - 1).coerceAtLeast(0) },
+                enabled = selectedIndex != 0) { Text("Önceki", fontSize = 11.sp) }
+            TextButton(onClick = { selectedIndex = ((selectedIndex ?: -1) + 1).coerceAtMost(validPoints.lastIndex) },
+                enabled = selectedIndex != validPoints.lastIndex) { Text("Sonraki", fontSize = 11.sp) }
+        }
         Spacer(modifier = Modifier.height(4.dp))
         Row(
             modifier = Modifier
