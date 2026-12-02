@@ -169,6 +169,25 @@ object BackupManager {
         )
     }
 
+    /**
+     * Export exact raw bytes as JSON strings, even when the legacy decoder cannot read them.
+     * This is a recovery bundle, not a normal restore file.
+     */
+    fun exportArchiveRecoveryToUri(context: Context, uri: Uri): Result<Unit> = runCatching {
+        val bundle = synchronized(LocalData) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            org.json.JSONObject()
+                .put("format", "denemelab-archive-recovery-v1")
+                .put("exportedAt", System.currentTimeMillis())
+                .put("currentArchiveRaw", prefs.getString("exams", "[]") ?: "[]")
+                .put("previousArchiveRaw", prefs.getString(ExamArchiveIntegrity.PREVIOUS_ARCHIVE_KEY, null) ?: org.json.JSONObject.NULL)
+                .toString()
+        }
+        val out = context.contentResolver.openOutputStream(uri, "wt")
+            ?: throw IOException("Kurtarma dosyası açılamadı.")
+        out.use { it.write(bundle.toByteArray(StandardCharsets.UTF_8)); it.flush() }
+    }
+
     fun exportToUri(context: Context, uri: Uri): Result<BackupSummary> = runCatching {
         val snapshot = createSnapshot(context)
         val json = BackupCodec.encode(snapshot)
