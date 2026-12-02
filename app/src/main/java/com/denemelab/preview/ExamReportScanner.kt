@@ -2,6 +2,9 @@ package com.denemelab.preview
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
@@ -11,6 +14,7 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -91,6 +95,56 @@ object ExamReportScanner {
         return best.copy(warnings = (best.warnings + extra).distinct())
     }
 
+    /** Power-of-two sample factor; image decoding is bounded before allocation. */
+    fun photoSampleSize(width: Int, height: Int): Int {
+        require(width > 0 && height > 0)
+        var factor = 1
+        while (true) {
+            val w = (width.toLong() + factor - 1) / factor
+            val h = (height.toLong() + factor - 1) / factor
+            if (maxOf(w, h) <= 4096L && w * h <= 6_000_000L) return factor
+            factor *= 2
+        }
+    }
+
+    private fun decodeUprightPhoto(context: Context, uri: Uri): Bitmap {
+        val resolver = context.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            ?: throw IOException("Fotoğraf açılamadı.")
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("Fotoğraf biçimi okunamadı.")
+        val orientation = runCatching {
+            resolver.openInputStream(uri)?.use {
+                ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            }
+        }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = photoSampleSize(bounds.outWidth, bounds.outHeight)
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val decoded = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            ?: throw IOException("Fotoğraf çözümlenemedi.")
+        val transform = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> transform.setScale(-1f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> transform.setRotate(180f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> transform.setScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> { transform.setRotate(90f); transform.postScale(-1f, 1f) }
+            ExifInterface.ORIENTATION_ROTATE_90 -> transform.setRotate(90f)
+            ExifInterface.ORIENTATION_TRANSVERSE -> { transform.setRotate(270f); transform.postScale(-1f, 1f) }
+            ExifInterface.ORIENTATION_ROTATE_270 -> transform.setRotate(270f)
+        }
+        if (transform.isIdentity) return decoded
+        return try {
+            Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, transform, true).also {
+                if (it !== decoded) decoded.recycle()
+            }
+        } catch (e: Throwable) {
+            decoded.recycle()
+            throw e
+        }
+    }
+
     suspend fun recognize(context: Context, uri: Uri): ReportResult = withContext(Dispatchers.IO) {
         val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty()
         if (mime.equals("application/pdf", ignoreCase = true) ||
@@ -98,15 +152,17 @@ object ExamReportScanner {
         ) {
             return@withContext recognizePdf(context, uri)
         }
-        val image = InputImage.fromFilePath(context, uri)
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val bitmap = decodeUprightPhoto(context, uri)
         try {
-            val text = processImage(recognizer, image)
-            val words = extractWords(text, yOffset = 0f)
-            val width = uprightWidth(image.width, image.height, image.rotationDegrees)
-            ReportTableParser.parse(text.text, words, width)
+            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            try {
+                val text = processImage(recognizer, InputImage.fromBitmap(bitmap, 0))
+                ReportTableParser.parse(text.text, extractWords(text, yOffset = 0f), bitmap.width)
+            } finally {
+                recognizer.close()
+            }
         } finally {
-            recognizer.close()
+            bitmap.recycle()
         }
     }
 
@@ -184,10 +240,13 @@ object ExamReportScanner {
     }
 
     private suspend fun processImage(recognizer: TextRecognizer, image: InputImage): Text =
-        suspendCancellableCoroutine { cont ->
-            recognizer.process(image)
-                .addOnSuccessListener { if (cont.isActive) cont.resume(it) }
-                .addOnFailureListener { if (cont.isActive) cont.resumeWith(Result.failure(it)) }
+        withContext(NonCancellable) {
+            suspendCancellableCoroutine { cont ->
+                recognizer.process(image)
+                    .addOnSuccessListener { if (cont.isActive) cont.resume(it) }
+                    .addOnFailureListener { if (cont.isActive) cont.resumeWith(Result.failure(it)) }
+                    .addOnCanceledListener { cont.cancel() }
+            }
         }
 
     private fun extractWords(text: Text, yOffset: Float): List<ScannedWord> =
