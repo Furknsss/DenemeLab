@@ -101,8 +101,19 @@ fun AnalysisDashboard(
             ?: AnalysisScope(category, "TYT")
     }
     // A15: Memoize heavy analysis computations
-    val snapshot = remember(examListSnapshot, current) {
-        AnalysisEngine.analyze(examListSnapshot, current)
+    val validScoped = remember(examListSnapshot, current) {
+        examListSnapshot.filter { current.contains(it) &&
+            ExamRules.validCounts(it.category, it.examType, it.subject, it.correct, it.wrong, it.blank) }
+            .sortedWith(compareBy<ExamRecord> { it.examDate }.thenBy { it.createdAt }.thenBy { it.id })
+    }
+    // Raw-net statistics must use equal-length branch tests; the normalized
+    // laboratory and trend graph can still include all valid branch lengths.
+    val snapshot = remember(validScoped, current) {
+        val last = validScoped.lastOrNull()
+        val length = last?.let { it.correct + it.wrong + it.blank }
+        val comparable = if (current.category == "Branş" && length != null)
+            validScoped.filter { it.correct + it.wrong + it.blank == length } else validScoped
+        AnalysisEngine.analyze(comparable, current)
     }
     val stable = remember(snapshot.history, snapshot.questionLimit) {
         AnalysisIntelligence.stability(snapshot.history, snapshot.questionLimit)
@@ -250,11 +261,15 @@ fun AnalysisDashboard(
         Spacer(Modifier.height(23.dp))
 
         SectionHeader("Performans laboratuvarı", "Gerçek kayıtlar · İstatistiksel ölçümler")
-        PerformanceLaboratory(snapshot.history, current, reduceMotion)
+        PerformanceLaboratory(examListSnapshot, current, reduceMotion)
         Spacer(Modifier.height(23.dp))
 
+        if (current.category == "Branş" && validScoped.size != snapshot.history.size) {
+            Text("Ham net ve süre kartları son denemeyle aynı soru sayısındaki kayıtları kullanır. Normalize grafik ve laboratuvar tüm geçerli soru sayılarını kapsar.", color = Grey, fontSize = 11.sp, lineHeight = 16.sp)
+            Spacer(Modifier.height(14.dp))
+        }
         // A11: Interactive Trend Chart with Y-axis, values, and tap-to-inspect tooltip
-        SectionHeader("Net ritmin", "Aynı sınav türünde ölçülen gerçek netlerin")
+        SectionHeader("Net ritmin", if (current.category == "Branş") "Soru sayısına göre normalize edilmiş net oranı" else "Aynı sınav türünde ölçülen gerçek netlerin")
         DashboardCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -272,21 +287,18 @@ fun AnalysisDashboard(
                         lineHeight = 14.sp
                     )
                 }
-                if (snapshot.history.size > 5) {
-                    AnalysisPill(
-                        label = if (plotCount == 5) "Son 5" else "Son 10",
-                        selected = false,
-                        modifier = Modifier
-                    ) {
-                        plotCount = if (plotCount == 5) 10 else 5
-                    }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(5, 10, 30).forEach { count ->
+                    AnalysisPill("Son $count", plotCount == count, Modifier.weight(1f)) { plotCount = count }
                 }
             }
             Spacer(Modifier.height(12.dp))
-            val plotted = remember(snapshot.history, plotCount) {
-                snapshot.history.takeLast(plotCount)
+            val plotted = remember(validScoped, plotCount) {
+                validScoped.takeLast(plotCount)
             }
-            val trendPoints = remember(plotted) {
+            val trendPoints = remember(plotted, current) {
                 plotted.map { exam ->
                     val subtitleParts = buildList {
                         if (exam.publisher.isNotBlank()) add(exam.publisher)
@@ -294,7 +306,7 @@ fun AnalysisDashboard(
                         if (exam.durationSeconds > 0) add(ExamChronometerLogic.formatShortDuration(exam.durationSeconds))
                     }
                     DlTrendPoint(
-                        value = exam.net,
+                        value = if (current.category == "Branş") 100.0 * exam.net / (exam.correct + exam.wrong + exam.blank) else exam.net,
                         label = LocalData.date(exam.examDate),
                         subtitle = subtitleParts.joinToString(" · "),
                         badge = exam.difficulty.takeIf { it.isNotBlank() && it != "Belirtilmedi" }.orEmpty()
@@ -303,7 +315,8 @@ fun AnalysisDashboard(
             }
             DlInteractiveTrendChart(
                 points = trendPoints,
-                reduceMotion = reduceMotion
+                reduceMotion = reduceMotion,
+                valueUnit = if (current.category == "Branş") "% net oranı" else "net"
             )
             if (snapshot.previousAverage != null && snapshot.trendDelta != null) {
                 Spacer(Modifier.height(13.dp))
@@ -464,7 +477,7 @@ fun AnalysisDashboard(
 
         // TopicOpportunityWorkspace (Simulator, Chronic Risk Map, Verified Strengths, Reason Breakdown)
         TopicOpportunityWorkspace(
-            exams = examListSnapshot,
+            exams = validScoped,
             scope = current,
             reduceMotion = reduceMotion,
             onAddExam = onAdd,
