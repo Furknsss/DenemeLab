@@ -294,7 +294,7 @@ fun ExamEntryV3(
     var editingIssue by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
 
-    var fourGroupTyt by remember(editingExam) { mutableStateOf(editingExam?.examType == "TYT" && editingExam.parts.size == 4) }
+    var fourGroupTyt by remember(editingExam) { mutableStateOf(editingExam?.let { it.examType == "TYT" && it.parts.size == 4 } == true) }
     val numbers = remember(editingExam) {
         mutableStateMapOf<String, Pair<Int, Int>>().apply {
             if (editingExam != null && editingExam.parts.isNotEmpty()) {
@@ -810,6 +810,18 @@ fun ExamEntryV3(
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp
                             )
+                            val taggedWrong = issueItems.filter { it.kind == "Yanlış" }.sumOf { it.count }
+                            val taggedBlank = issueItems.filter { it.kind == "Boş" }.sumOf { it.count }
+                            Text("Okunan ders: "+(expectedCount-unverifiedCount)+"/"+expectedCount+
+                                " · Konusu bilinen yanlış: "+taggedWrong+"/"+wrong+
+                                " · Boş: "+taggedBlank+"/"+blanks,
+                                color = if(unverifiedCount==0 && taggedWrong==wrong && taggedBlank==blanks)
+                                    DlColors.Positive else DlColors.Warning,
+                                fontSize=12.sp,fontWeight=FontWeight.SemiBold)
+                            if(taggedWrong<wrong || taggedBlank<blanks) {
+                                Text("Eksik konu etiketleri analizde bilinmiyor olarak tutulur; doğrulayarak tamamlayabilirsin.",
+                                    color=DlColors.Warning,fontSize=11.sp)
+                            }
                             report.warnings.forEach {
                                 Text(it, color = Muted, fontSize = 11.sp)
                             }
