@@ -55,6 +55,42 @@ object ExamReportScanner {
         }
     }
 
+    /** Bound bitmap memory even for unusually tall or wide scanned pages. */
+    fun pdfRenderSize(width: Int, height: Int): Pair<Int, Int> {
+        val w = width.coerceAtLeast(1).toDouble()
+        val h = height.coerceAtLeast(1).toDouble()
+        val idealWidth = (w * 2.0).coerceIn(1600.0, 2400.0)
+        val scale = minOf(idealWidth / w, 4096.0 / h, kotlin.math.sqrt(6_000_000.0 / (w * h)))
+        return (w * scale).toInt().coerceAtLeast(1) to (h * scale).toInt().coerceAtLeast(1)
+    }
+
+    /**
+     * Do not merge separate result sheets with conflicting subject counts or metadata.
+     * OCR candidates remain user-reviewed; no fabricated certainty.
+     */
+    fun selectPdfCandidate(pages: List<ReportResult>, combined: ReportResult, truncated: Boolean): ReportResult {
+        val nonempty = pages.filter { it.foundCount > 0 }
+        val conflicting = nonempty.indices.any { i ->
+            (i + 1 until nonempty.size).any { j ->
+                val a = nonempty[i]
+                val b = nonempty[j]
+                a.detectedExamType != b.detectedExamType ||
+                    (a.detectedTrack.isNotBlank() && b.detectedTrack.isNotBlank() && a.detectedTrack != b.detectedTrack) ||
+                    (a.detectedPublisher.isNotBlank() && b.detectedPublisher.isNotBlank() && a.detectedPublisher != b.detectedPublisher) ||
+                    a.counts.any { (key, value) -> b.counts[key]?.let { it != value } == true }
+            }
+        }
+        val candidates = if (conflicting) pages else pages + combined
+        val best = candidates.maxWithOrNull(
+            compareBy<ReportResult> { it.foundCount }.thenBy { it.outcomes.size }.thenBy { it.topics.size }
+        ) ?: combined
+        val extra = buildList {
+            if (conflicting) add("PDF sayfalarında çelişen deneme sonuçları bulundu. Birleştirilmedi; seçilen sonucu kontrol et.")
+            if (truncated) add("PDF sayfa sınırı nedeniyle tüm sayfalar okunmadı. Sonucu kontrol et.")
+        }
+        return best.copy(warnings = (best.warnings + extra).distinct())
+    }
+
     suspend fun recognize(context: Context, uri: Uri): ReportResult = withContext(Dispatchers.IO) {
         val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty()
         if (mime.equals("application/pdf", ignoreCase = true) ||
@@ -99,9 +135,7 @@ object ExamReportScanner {
                         renderer.openPage(pageIndex).use { page ->
                             val rawW = page.width.coerceAtLeast(1)
                             val rawH = page.height.coerceAtLeast(1)
-                            val targetW = max(1600, rawW * 2).coerceAtMost(2400)
-                            val scale = targetW.toFloat() / rawW.toFloat()
-                            val targetH = max(1, (rawH * scale).roundToInt())
+                            val (targetW, targetH) = pdfRenderSize(rawW, rawH)
                             if (pageIndex == 0) {
                                 referenceWidth = targetW
                             }
@@ -141,12 +175,7 @@ object ExamReportScanner {
                         combinedWords,
                         referenceWidth
                     )
-                    val allCandidates = pageResults + combinedResult
-                    allCandidates.maxWithOrNull(
-                        compareBy<ReportResult> { it.foundCount }
-                            .thenBy { it.outcomes.size }
-                            .thenBy { it.topics.size }
-                    ) ?: combinedResult
+                    selectPdfCandidate(pageResults, combinedResult, pageLimit < renderer.pageCount)
                 }
             }
         } finally {
