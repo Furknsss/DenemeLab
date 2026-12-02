@@ -87,8 +87,18 @@ object LocalData {
      * than claiming that a record has been saved before disk persistence.
      * Existing v0.3.x preference key remains unchanged (in-place upgrade).
      */
-    fun saveExams(context: Context, exams: List<ExamRecord>): Boolean =
-        preferences(context).edit().putString("exams", ExamJsonCodec.encode(exams)).commit()
+    @Synchronized
+    fun saveExams(context: Context, exams: List<ExamRecord>): Boolean = runCatching {
+        val prefs = preferences(context)
+        val before = prefs.getString("exams", "[]") ?: return false
+        if (!ExamArchiveIntegrity.isComplete(before) || !ExamArchiveIntegrity.canWrite(exams)) return false
+        val after = ExamJsonCodec.encode(exams)
+        if (before == after) return true
+        prefs.edit()
+            .putString(ExamArchiveIntegrity.PREVIOUS_ARCHIVE_KEY, before)
+            .putString("exams", after)
+            .commit()
+    }.getOrDefault(false)
 
     fun loadQuestions(context: Context): List<QuestionRecord> = runCatching {
         QuestionJsonCodec.decode(preferences(context).getString("questions", "[]") ?: "[]")
