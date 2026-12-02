@@ -47,6 +47,19 @@ object QuestionEvidenceMatching {
         return rows
     }
 
+    /** Suggestions only: literal curriculum labels found in the crop text. */
+    fun topicCandidates(section: EvidenceSection, text: String): List<String> {
+        val keys = when(section.key) {
+            "tyt_matematik" -> listOf("tyt_mat","tyt_geo")
+            "tyt_sosyal" -> listOf("tyt_tarih","tyt_cografya","tyt_felsefe","tyt_din")
+            "tyt_fen" -> listOf("tyt_fizik","tyt_kimya","tyt_biyoloji")
+            else -> listOf(section.key)
+        }
+        val normalized = " " + ReportTableParser.normalize(text) + " "
+        return keys.flatMap(TopicBreakdown::choices).distinct()
+            .filter { it != "Diğer / özel kazanım" && normalized.contains(" " + ReportTableParser.normalize(it) + " ") }
+    }
+
     /** OCR text may contain several sections. Never infer which belongs to the requested lesson. */
     fun candidates(raw: String, count: Int, student: Boolean): List<String> {
         val lines = raw.lines()
