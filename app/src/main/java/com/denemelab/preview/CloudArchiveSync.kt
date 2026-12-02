@@ -19,6 +19,7 @@ object CloudArchiveSync {
     private const val PREFS = "denemelab_local_v1"
     private const val OWNER = "cloud_archive_owner_v1"
     private const val BASELINE = "cloud_archive_baseline_v1"
+    private const val AUTO = "cloud_auto_foreground_v1"
     private const val MAX_BYTES = 600_000
     private val mutex = Mutex()
     data class Outcome(val count: Int, val changedLocally: Boolean)
@@ -28,6 +29,21 @@ object CloudArchiveSync {
 
     fun auth(context: Context): FirebaseAuth? =
         if (configured(context)) FirebaseAuth.getInstance() else null
+
+    fun autoEnabled(context: Context): Boolean = configured(context) &&
+        auth(context)?.currentUser != null &&
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(AUTO, false)
+
+    fun setAutoEnabled(context: Context, enabled: Boolean): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (enabled) {
+            val user = auth(context)?.currentUser ?: return false
+            val project = FirebaseApp.getInstance().options.projectId ?: return false
+            if (!user.isEmailVerified || prefs.getString(OWNER, null) != "$project/${user.uid}" ||
+                !prefs.contains(BASELINE)) return false
+        }
+        return prefs.edit().putBoolean(AUTO, enabled).commit()
+    }
 
     suspend fun signIn(context: Context, email: String, password: String) {
         val auth = requireNotNull(auth(context)) { "Firebase yapılandırılmadı." }
@@ -75,6 +91,7 @@ object CloudArchiveSync {
                 .collection("denemelab").document("examArchive")
             val mergedRaw = FirebaseFirestore.getInstance().runTransaction { tx ->
                 val snapshot = tx.get(doc)
+                require(snapshot.exists() || local.baseline.isEmpty()) { "Önceden eşitlenmiş bulut arşivi bulunamadı; silme yayılmadı." }
                 if (snapshot.exists()) {
                     require(snapshot.getLong("schemaVersion") == 1L && snapshot.getString("owner") == uid) {
                         "Bulut arşiv sürümü veya sahibi doğrulanamadı."
