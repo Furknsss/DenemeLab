@@ -64,4 +64,15 @@ class PerformanceAnalyticsTest {
         assertNull(empty.meanRate)
         assertNull(empty.accuracy)
     }
+    @Test fun quartilesAttemptRateAndTimingPointsUseRecordedData() {
+        val scope = AnalysisScope("Genel", "TYT")
+        val items = (1..5).map { exam(it, it * 12, duration = 120 * it) }
+        val p = PerformanceAnalytics.analyze(items, scope)
+        assertEquals(20.0, p.lowerQuartile!!, 1e-9)
+        assertEquals(40.0, p.upperQuartile!!, 1e-9)
+        assertEquals(30.0, p.attemptRate!!, 1e-9)
+        assertEquals(5, p.timedObservations.size)
+        assertEquals(1.0, p.timedObservations.first().secondsPerQuestion, 1e-9)
+        assertEquals(10.0, p.timedObservations.first().netRate, 1e-9)
+    }
 }
