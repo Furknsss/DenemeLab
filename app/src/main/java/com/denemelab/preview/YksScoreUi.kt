@@ -232,6 +232,8 @@ fun YksScoreSection(
                 fontSize = 11.sp, color = Color(0xFFB0B0B0), lineHeight = 16.sp)
         }
 
+        OfficialHistoricalScoreCard(selectedScoreType)
+
         // Interactive OBP & Kırık OBP Bar
         DlCard(modifier = Modifier.fillMaxWidth()) {
             Row(
@@ -514,6 +516,31 @@ fun YksScoreSection(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun OfficialHistoricalScoreCard(scoreType: String) {
+    var referenceScore by remember(scoreType) { mutableFloatStateOf(450f) }
+    val band = remember(scoreType, referenceScore) { OfficialScoreReference2026.band(scoreType, referenceScore.toDouble()) }
+    DlCard(modifier = Modifier.fillMaxWidth()) {
+        Text("2026 ÖSYM · Yerleştirme dağılımı", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = DlColors.Ink)
+        Text("Geçmiş puan eşiklerini incele. Bu değer denemelerinden hesaplanmaz ve gelecekteki sıralama tahmini değildir.",
+            fontSize = 11.sp, color = DlColors.Muted, lineHeight = 16.sp)
+        Spacer(Modifier.height(12.dp))
+        Text(formatScore(referenceScore.toDouble()), fontSize = 32.sp, fontWeight = FontWeight.Bold, color = DlColors.Ink)
+        Slider(value = referenceScore, onValueChange = { referenceScore = it.roundToInt().toFloat() },
+            valueRange = 115f..560f)
+        if (band != null) {
+            Text("${band.lowerScore} ve üstü: ${formatRank(band.candidatesAtLeastLower)} aday",
+                color = DlColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            if (band.upperScore != null && band.candidatesAtLeastUpper != null) {
+                Text("${band.upperScore} ve üstü: ${formatRank(band.candidatesAtLeastUpper)} aday",
+                    color = DlColors.Ink, fontSize = 12.sp)
+            }
+            Text("Kaynak: ÖSYM 2026-YKS Sayısal Bilgiler, sayfa 13. Eşikler arasında sıralama uydurulmaz.",
+                fontSize = 10.sp, color = DlColors.Muted, lineHeight = 15.sp)
         }
     }
 }
