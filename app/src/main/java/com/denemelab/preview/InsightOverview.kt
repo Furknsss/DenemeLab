@@ -134,13 +134,13 @@ fun StatisticsOverview(exams: List<ExamRecord>, reduceMotion:Boolean, onDetails:
                 Text(last.name,color=DlColors.Muted,fontSize=12.sp)
                 if(recent.size>=2) {
                     val delta=value(last)-value(recent[recent.lastIndex-1])
-                    Text((if(delta>0)"+" else "")+LocalData.net(delta)+" "+if(normalized)"puan" else "net",
+                    Text((if(delta>0)"+" else "")+LocalData.net(delta)+" "+(if(normalized)"puan" else "net"),
                         color=if(delta>=0)Green else Red,fontWeight=FontWeight.SemiBold)
                 }
                 Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){
                     listOf(5,10,30).forEach { n->FilterChip(limit==n,{limit=n},label={Text("Son "+n)}) }
                 }
-                DlInteractiveTrendChart(points=recent.map { e->DlTrendPoint(value=value(e),label=LocalData.date(e.examDate),detail=e.name) },
+                DlInteractiveTrendChart(points=recent.map { e->DlTrendPoint(value=value(e),label=LocalData.date(e.examDate),subtitle=e.name) },
                     reduceMotion=reduceMotion,valueUnit=unit)
             }
             DlCard {
