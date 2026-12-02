@@ -396,7 +396,8 @@ fun DenemeLabSettingsDialog(
     onExportBackup: (() -> Unit)? = null,
     onShareBackup: (() -> Unit)? = null,
     onImportBackup: (() -> Unit)? = null,
-    onBackupRestored: ((BackupSummary) -> Unit)? = null
+    onBackupRestored: ((BackupSummary) -> Unit)? = null,
+    onCloudChanged: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -612,6 +613,8 @@ fun DenemeLabSettingsDialog(
                     )
                 }
 
+                HorizontalDivider(color = Border)
+                CloudArchiveSettings(onChanged = onCloudChanged)
                 HorizontalDivider(color = Border)
                 Text("Tema", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 Text("Beyaz / siyah premium tema", color = Muted, fontSize = 12.sp)
