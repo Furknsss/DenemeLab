@@ -353,7 +353,8 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
                                 pendingChronometer = null
                                 showAddExam = true
                             },
-                            reduceMotion = reduceMotion
+                            reduceMotion = reduceMotion,
+                            onExam = { openedExam = it }
                         )
                         3 -> if (!showStatisticsDetails) {
                             StatisticsOverview(exams,reduceMotion) { showStatisticsDetails = true }
