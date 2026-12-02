@@ -220,6 +220,21 @@ object BackupManager {
         restoreSnapshot(context, snapshot, merge = merge)
     }
 
+    /** Explicit recovery of exam records only, retaining the previous raw archive. */
+    fun recoverExamsFromUri(context: Context, uri: Uri): Result<Unit> = runCatching {
+        val root = org.json.JSONObject(readBoundedUtf8(context, uri))
+        val raw = root.getJSONArray("exams").toString()
+        require(ExamArchiveIntegrity.isComplete(raw)) { "Yedek deneme arşivi doğrulanamadı." }
+        require(ExamArchiveIntegrity.canWrite(ExamJsonCodec.decode(raw))) { "Yedek kayıtları eksiksiz değil." }
+        synchronized(LocalData) {
+            val before = ExamArchiveStore.current(context)
+            // The next cloud sync must be a deliberate manual operation.
+            check(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean("cloud_auto_foreground_v1", false).commit())
+            ExamArchiveStore.replace(context, before, raw, allowRecovery = true)
+        }
+    }
+
     fun shareBackup(context: Context): Result<Unit> = runCatching {
         val snapshot = createSnapshot(context)
         val json = BackupCodec.encode(snapshot)
