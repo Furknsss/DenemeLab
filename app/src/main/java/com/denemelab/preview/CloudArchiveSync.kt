@@ -39,8 +39,8 @@ object CloudArchiveSync {
         if (enabled) {
             val user = auth(context)?.currentUser ?: return false
             val project = FirebaseApp.getInstance().options.projectId ?: return false
-            if (!user.isEmailVerified || prefs.getString(OWNER, null) != "$project/${user.uid}" ||
-                !prefs.contains(BASELINE)) return false
+            if (!user.isEmailVerified || ExamArchiveStore.owner(context) != "$project/${user.uid}" ||
+                ExamArchiveStore.baseline(context) == null) return false
         }
         return prefs.edit().putBoolean(AUTO, enabled).commit()
     }
@@ -74,17 +74,17 @@ object CloudArchiveSync {
             val owner = "$project/$uid"
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val local = synchronized(LocalData) {
-                val savedOwner = prefs.getString(OWNER, null)
+                val savedOwner = ExamArchiveStore.owner(context)
                 require(savedOwner == null || savedOwner == owner) {
                     "Yerel arşiv başka bir bulut hesabına bağlı. Hesaplar arası otomatik aktarım engellendi."
                 }
-                val raw = prefs.getString("exams", "[]") ?: error("Arşiv okunamadı.")
-                val baseRaw = prefs.getString(BASELINE, "[]") ?: error("Eşitleme tabanı okunamadı.")
+                val raw = ExamArchiveStore.current(context)
+                val baseRaw = ExamArchiveStore.baseline(context) ?: "[]"
                 require(ExamArchiveIntegrity.isComplete(raw) && ExamArchiveIntegrity.isComplete(baseRaw)) {
                     "Yerel arşiv eksik okunuyor; bulut işlemi durduruldu."
                 }
                 // Bind ownership before any cloud write. Never silently change accounts.
-                check(prefs.edit().putString(OWNER, owner).commit()) { "Hesap bağlantısı saklanamadı." }
+                ExamArchiveStore.bindOwner(context, owner)
                 LocalState(raw, ExamJsonCodec.decode(raw), ExamJsonCodec.decode(baseRaw))
             }
             val doc = FirebaseFirestore.getInstance().collection("users").document(uid)
@@ -119,14 +119,12 @@ object CloudArchiveSync {
             }.await()
             synchronized(LocalData) {
                 check(auth.currentUser?.uid == uid) { "Hesap değişti; yerel arşiv güncellenmedi." }
-                check(prefs.getString("exams", "[]") == local.raw) {
+                check(ExamArchiveStore.current(context) == local.raw) {
                     "Eşitleme sırasında yerel arşiv değişti. Yerel kayıtlar korundu; yeniden eşitle."
                 }
                 val result = ExamJsonCodec.decode(mergedRaw)
                 val changed = local.records.sortedBy { it.id } != result.sortedBy { it.id }
-                val editor = prefs.edit().putString(BASELINE, mergedRaw)
-                if (changed) editor.putString(ExamArchiveIntegrity.PREVIOUS_ARCHIVE_KEY, local.raw).putString("exams", mergedRaw)
-                check(editor.commit()) { "Bulut işlemi tamamlandı ancak yerel güncelleme kaydedilemedi." }
+                ExamArchiveStore.replace(context, local.raw, if (changed) mergedRaw else local.raw, syncBaseline = mergedRaw)
                 Outcome(result.size, changed)
             }
         }
