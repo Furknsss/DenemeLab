@@ -97,7 +97,7 @@ private val TABS = listOf(
     NavTab("Anasayfa", Icons.Rounded.Home),
     NavTab("Denemeler", Icons.Rounded.Description),
     NavTab("Analiz", Icons.Rounded.Analytics),
-    NavTab("İlerlemem", Icons.Rounded.Timeline)
+    NavTab("İstatistiklerim", Icons.Rounded.Timeline)
 )
 
 class PremiumActivity : ComponentActivity() {
@@ -218,6 +218,7 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
     var showAtlasDialog by remember { mutableStateOf(false) }
     var openSelectedDetail by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
+    var showStatisticsDetails by remember { mutableStateOf(false) }
     var showAddExam by remember { mutableStateOf(false) }
     var editingExam by remember { mutableStateOf<ExamRecord?>(null) }
     var pendingPdfUri by remember { mutableStateOf<Uri?>(null) }
@@ -342,7 +343,7 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
                             onChronometer = { showChronometerDialog = true },
                             onDetail = { openedExam = it }
                         )
-                        2 -> AnalysisDashboard(
+                        2 -> InsightOverview(
                             exams = exams,
                             category = analysisMode,
                             onCategory = { analysisMode = it },
@@ -354,7 +355,11 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
                             },
                             reduceMotion = reduceMotion
                         )
-                        3 -> ProgressScreen(
+                        3 -> if (!showStatisticsDetails) {
+                            StatisticsOverview(exams,reduceMotion) { showStatisticsDetails = true }
+                        } else Column(Modifier.fillMaxSize()) {
+                            androidx.compose.material3.TextButton(onClick = { showStatisticsDetails = false }) { Text("← İstatistik özetine dön") }
+                            Box(Modifier.weight(1f)) { ProgressScreen(
                             exams = exams,
                             selectedScope = progressScope,
                             onScopeChange = { progressScope = it },
@@ -393,6 +398,8 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
                             program = selectedProgram,
                             reduceMotion = reduceMotion
                         )
+                            }
+                        }
                         else -> QuestionBankScreen(
                             questions = questions,
                             onAdd = {
