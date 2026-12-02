@@ -12,6 +12,8 @@ data class NetLossTopic(val key: String, val lesson: String, val topic: String,
     val observedCorrect get() = evidence.sumOf { it.correct ?: 0 }
     val observedQuestions get() = evidence.filter { it.correct != null }.sumOf { it.correct!! + it.wrong + it.blank }
     val observedExams get() = evidence.count { it.correct != null }
+    val wrongExams get() = evidence.count { it.wrong > 0 }
+    val blankExams get() = evidence.count { it.blank > 0 }
     val strong get() = observedExams >= 2 && observedQuestions >= 5 &&
         evidence.all { it.wrong + it.blank == 0 }
 }
@@ -50,7 +52,7 @@ object NetLossIntelligence {
         }
         val lessons=evidence.groupBy { it.part.key }.map { (key,rows) ->
             val topics=rows.flatMap { it.topics }.groupBy { TopicAnalyticsV3.normalize(it.first) }.map { (_,items) ->
-                val observations=items.map { it.second }.sortedBy { it.date }
+                val observations=items.map { it.second }.sortedWith(compareBy<TopicExamEvidence>{it.date}.thenBy{it.examId})
                 val byExam=observations.associateBy { it.examId }
                 // A missing/unlabelled exam breaks the verified consecutive streak.
                 fun streak(wrong:Boolean)=recent.asReversed().takeWhile { e ->
