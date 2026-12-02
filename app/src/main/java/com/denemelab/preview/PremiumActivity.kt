@@ -96,8 +96,7 @@ private val TABS = listOf(
     NavTab("Anasayfa", Icons.Rounded.Home),
     NavTab("Denemeler", Icons.Rounded.Description),
     NavTab("Analiz", Icons.Rounded.Analytics),
-    NavTab("İlerlemem", Icons.Rounded.Timeline),
-    NavTab("Soru Kumbaram", Icons.Rounded.Bookmarks)
+    NavTab("İlerlemem", Icons.Rounded.Timeline)
 )
 
 class PremiumActivity : ComponentActivity() {
@@ -195,7 +194,7 @@ private fun DenemeLabApp() {
                     title = TABS[tab].title,
                     profile = studentProfile,
                     showAddExam = tab == 1,
-                    showAddQuestion = tab == 4,
+                    showAddQuestion = false,
                     onAddExam = {
                         editingExam = null
                         pendingPdfUri = null
@@ -217,7 +216,6 @@ private fun DenemeLabApp() {
                     when (selected) {
                         0 -> HomeScreen(
                             exams = exams,
-                            questions = questions,
                             reduceMotion = reduceMotion,
                             onAdd = {
                                 editingExam = null
@@ -252,25 +250,7 @@ private fun DenemeLabApp() {
                                 pendingChronometer = null
                                 showAddExam = true
                             },
-                            reduceMotion = reduceMotion,
-                            onAddTopicToQuestionBank = { risk ->
-                                val now = System.currentTimeMillis()
-                                val draft = QuestionRecord(
-                                    id = now,
-                                    title = "${risk.lessonName} · ${risk.topic}",
-                                    subject = risk.lessonName,
-                                    topic = risk.topic,
-                                    source = "Analiz Kronik Açık",
-                                    outcome = if (risk.wrong >= risk.blank) "Yanlış" else "Boş",
-                                    correctStreak = 0,
-                                    createdAt = now,
-                                    note = if (risk.commonReason != "Belirtilmedi") {
-                                        "Baskın neden: ${risk.commonReason}"
-                                    } else ""
-                                )
-                                editingQuestion = draft
-                                showAddQuestion = true
-                            }
+                            reduceMotion = reduceMotion
                         )
                         3 -> ProgressScreen(
                             exams = exams,
@@ -461,7 +441,7 @@ private fun DenemeLabApp() {
                 LocalData.saveQuestions(context, questions)
                 showAddQuestion = false
                 editingQuestion = null
-                tab = 4
+                tab = 1
             }
         )
     }
@@ -762,7 +742,6 @@ private fun BlankState(
 @Composable
 private fun HomeScreen(
     exams: List<ExamRecord>,
-    questions: List<QuestionRecord>,
     reduceMotion: Boolean,
     onAdd: () -> Unit,
     onChronometer: () -> Unit,
@@ -782,7 +761,7 @@ private fun HomeScreen(
     val last = activePool.firstOrNull()
 
     ScrollScreen {
-        Headline("Genel Bakış", "Netlerin, odağın ve bir sonraki adımın.")
+        Headline("Genel Bakış", "Denemelerin, ölçümlerin ve performans geçmişin.")
         if (last == null) {
             BlankState(
                 title = "İlk denemenle başla",
@@ -870,62 +849,30 @@ private fun HomeScreen(
             }
         }
         Spacer(Modifier.height(27.dp))
-        SectionTitle("Gündeminde ne var?")
-        val dueTodayCount = remember(questions.toList()) {
-            SpacedRepetition.dueQueue(questions).size
-        }
+        SectionTitle("Deneme arşivi")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PremiumCard(Modifier.weight(1f).clickable { onNavigate(3) }) {
-                Text(
-                    text = exams.size.toString(),
-                    fontSize = 29.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Ink
-                )
+            PremiumCard(Modifier.weight(1f).clickable { onNavigate(1) }) {
+                Text(generals.size.toString(), fontSize = 29.sp,
+                    fontWeight = FontWeight.Bold, color = Ink)
                 Spacer(Modifier.height(6.dp))
-                Muted("Kayıtlı deneme")
+                Muted("Genel deneme")
             }
-            PremiumCard(Modifier.weight(1f).clickable { onNavigate(4) }) {
-                Text(
-                    text = questions.count { !it.completed }.toString(),
-                    fontSize = 29.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Ink
-                )
+            PremiumCard(Modifier.weight(1f).clickable { onNavigate(1) }) {
+                Text(branches.size.toString(), fontSize = 29.sp,
+                    fontWeight = FontWeight.Bold, color = Ink)
                 Spacer(Modifier.height(6.dp))
-                Muted(if (dueTodayCount > 0) "Tekrar bekleyen ($dueTodayCount bugün)" else "Tekrar bekleyen soru")
+                Muted("Branş denemesi")
             }
         }
-        Spacer(Modifier.height(20.dp))
-        PremiumCard(Modifier.fillMaxWidth().clickable { onNavigate(4) }) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "0 Hata Kitapçığı",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 16.sp,
-                    color = Ink
-                )
-                if (dueTodayCount > 0) {
-                    DlBadge(
-                        text = "Bugün Tekrar Et ($dueTodayCount)",
-                        containerColor = DlColors.Ink,
-                        contentColor = Color.White
-                    )
-                }
-            }
+        Spacer(Modifier.height(16.dp))
+        PremiumCard(Modifier.fillMaxWidth().clickable { onNavigate(2) }) {
+            Text("Performans laboratuvarı", fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold, color = Ink)
             Spacer(Modifier.height(6.dp))
-            Muted("Yanlış ve boş bıraktığın soruları fotoğraflarıyla kaydet, 1-3-7-14 gün aralıklı tekrarlarla tamamla.")
+            Muted("Net, konu, hata dağılımı, süre ve istikrar verilerini incele.")
             Spacer(Modifier.height(12.dp))
-            Text(
-                text = "Soru Kumbarama git  →",
-                color = Ink,
-                fontWeight = FontWeight.Medium,
-                fontSize = 12.sp
-            )
+            Text("Analizleri aç  →", color = Ink, fontSize = 12.sp,
+                fontWeight = FontWeight.Medium)
         }
     }
 }
