@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -116,12 +117,94 @@ class PremiumActivity : ComponentActivity() {
 private fun DenemeLabApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var attempt by remember { mutableIntStateOf(0) }
+    var loaded by remember { mutableStateOf<Result<List<ExamRecord>>?>(null) }
+    var recoveryStatus by remember { mutableStateOf("") }
+    var recoveryWorking by remember { mutableStateOf(false) }
+    var pendingRestore by remember { mutableStateOf<Uri?>(null) }
+    LaunchedEffect(attempt) {
+        loaded = null
+        loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                val raw = ExamArchiveStore.current(context)
+                check(ExamArchiveIntegrity.isComplete(raw)) { "Deneme arşivi eksik okunuyor." }
+                ExamJsonCodec.decode(raw)
+            }
+        }
+    }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            recoveryWorking = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { BackupManager.exportArchiveRecoveryToUri(context, uri) }
+                recoveryStatus = result.fold({ "Kurtarma dosyası kaydedildi." }, { it.message ?: "Kurtarma dosyası kaydedilemedi." })
+                recoveryWorking = false
+            }
+        }
+    }
+    val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        pendingRestore = uri
+    }
+    val initial = loaded
+    if (initial == null || initial.isFailure) {
+        MaterialTheme(colorScheme = lightColorScheme(primary = Ink, background = Light, surface = Color.White)) {
+            Column(Modifier.fillMaxSize().background(Light).statusBarsPadding().navigationBarsPadding().padding(24.dp),
+                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("DenemeLab X", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(18.dp))
+                if (initial == null) {
+                    CircularProgressIndicator(color = Ink)
+                    Spacer(Modifier.height(12.dp))
+                    Text("Deneme arşivi doğrulanıyor", color = Grey, fontSize = 13.sp)
+                } else {
+                    Text("Arşiv güvenlik modu", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Arşiv eksiksiz okunamadığı için boş veya hatalı bir deneme listesi açılmadı. Mevcut dosyalar otomatik silinmedi.",
+                        color = Grey, fontSize = 13.sp, lineHeight = 19.sp, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(18.dp))
+                    TextButton(enabled = !recoveryWorking, onClick = { export.launch("denemelab_arsiv_kurtarma.json") }) {
+                        Text("Ham kurtarma kopyasını kaydet")
+                    }
+                    TextButton(enabled = !recoveryWorking, onClick = { import.launch(arrayOf("application/json", "text/plain")) }) {
+                        Text("Doğrulanmış JSON yedeğinden kurtar")
+                    }
+                    TextButton(enabled = !recoveryWorking, onClick = { attempt++ }) { Text("Tekrar kontrol et") }
+                    if (recoveryStatus.isNotBlank()) Text(recoveryStatus, color = Grey, fontSize = 12.sp)
+                }
+            }
+            pendingRestore?.let { uri ->
+                AlertDialog(onDismissRequest = { pendingRestore = null },
+                    title = { Text("Deneme arşivini kurtar") },
+                    text = { Text("Seçilen doğrulanmış yedek deneme arşivinin yerine geçer. Mevcut ham arşiv önceki sürüm olarak korunur. Bulut otomatik eşitlemesi kapatılır.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            pendingRestore = null
+                            recoveryWorking = true
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) { BackupManager.recoverExamsFromUri(context, uri) }
+                                recoveryWorking = false
+                                result.onSuccess { attempt++ }.onFailure { recoveryStatus = it.message ?: "Kurtarma başarısız." }
+                            }
+                        }) { Text("Arşivi kurtar") }
+                    },
+                    dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("Vazgeç") } })
+            }
+        }
+        return
+    }
+    DenemeLabLoadedApp(initial.getOrThrow())
+}
+
+@Composable
+private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val publishers = remember {
         mutableStateListOf<PublisherBrand>().apply { addAll(PublisherCatalog.list(context)) }
     }
     var savingExam by remember { mutableStateOf(false) }
     val exams = remember {
-        mutableStateListOf<ExamRecord>().apply { addAll(LocalData.loadExams(context)) }
+        mutableStateListOf<ExamRecord>().apply { addAll(initialExams) }
     }
     val questions = remember {
         mutableStateListOf<QuestionRecord>().apply { addAll(LocalData.loadQuestions(context)) }
