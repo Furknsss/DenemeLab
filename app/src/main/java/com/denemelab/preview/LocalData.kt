@@ -79,7 +79,7 @@ object LocalData {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun loadExams(context: Context): List<ExamRecord> = runCatching {
-        ExamJsonCodec.decode(preferences(context).getString("exams", "[]") ?: "[]")
+        ExamJsonCodec.decode(ExamArchiveStore.current(context))
     }.getOrElse { emptyList() }
 
     /**
@@ -89,16 +89,12 @@ object LocalData {
      */
     @Synchronized
     fun saveExams(context: Context, exams: List<ExamRecord>, expected: List<ExamRecord>? = null): Boolean = runCatching {
-        val prefs = preferences(context)
-        val before = prefs.getString("exams", "[]") ?: return false
+        val before = ExamArchiveStore.current(context)
         if (!ExamArchiveIntegrity.isComplete(before) || !ExamArchiveIntegrity.canWrite(exams)) return false
         if (expected != null && ExamJsonCodec.decode(before).sortedBy { it.id } != expected.sortedBy { it.id }) return false
         val after = ExamJsonCodec.encode(exams)
-        if (before == after) return true
-        prefs.edit()
-            .putString(ExamArchiveIntegrity.PREVIOUS_ARCHIVE_KEY, before)
-            .putString("exams", after)
-            .commit()
+        ExamArchiveStore.replace(context, before, after)
+        true
     }.getOrDefault(false)
 
     fun loadQuestions(context: Context): List<QuestionRecord> = runCatching {
