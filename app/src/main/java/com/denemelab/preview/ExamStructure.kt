@@ -57,8 +57,8 @@ object ExamStructure {
         examType == "YDT" -> "Yabancı Dil (YDT)"
         examType != "TYT" -> "AYT Alan Dersleri"
         key == "tyt_turkce" -> "Türkçe"
-        key in listOf("tyt_tarih", "tyt_cografya", "tyt_felsefe", "tyt_din") -> "Sosyal Bilimler"
-        key in listOf("tyt_mat", "tyt_geo") -> "Matematik"
+        key in listOf("tyt_sosyal", "tyt_tarih", "tyt_cografya", "tyt_felsefe", "tyt_din") -> "Sosyal Bilimler"
+        key in listOf("tyt_matematik", "tyt_mat", "tyt_geo") -> "Matematik"
         else -> "Fen Bilimleri"
     }
     fun officialDurationMinutes(examType: String): Int = when (examType) {
