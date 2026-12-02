@@ -31,7 +31,10 @@ fun InsightOverview(exams: List<ExamRecord>, category: String, onCategory: (Stri
     val scopes=remember(all,category){AnalysisEngine.scopes(all,category)}
     var chosen by remember(category){mutableStateOf<AnalysisScope?>(null)}
     var window by remember { mutableIntStateOf(5) }
-    var showTopics by remember { mutableStateOf(false) }
+    var showTopics by remember(category) { mutableStateOf(false) }
+    var showRecurring by remember(category) { mutableStateOf(false) }
+    var showLessons by remember(category) { mutableStateOf(false) }
+    var showStrengths by remember(category) { mutableStateOf(false) }
     val selected=chosen?.takeIf { it in scopes } ?: scopes.firstOrNull { s->all.any(s::contains) } ?: scopes.firstOrNull()
     val report=remember(all,selected,window){selected?.let { NetLossIntelligence.analyze(all,it,window) }}
     val recurring=report?.recurring.orEmpty()
@@ -60,14 +63,18 @@ fun InsightOverview(exams: List<ExamRecord>, category: String, onCategory: (Stri
                 Spacer(Modifier.height(5.dp))
                 Text("Tüm sorular doğru olsaydı oluşacak net farkı: yanlış × 1,25 + boş. Beklenen net artışı değildir.",fontSize=11.sp,color=DlColors.Muted)
             }
-            Text("En fazla net kaybettiren dersler",fontSize=20.sp,fontWeight=FontWeight.Bold,color=DlColors.Ink)
-            report.lessons.forEach { lesson ->
-                key(lesson.key,selected,window) { LessonLossCard(lesson,report.examCount,openEvidence,reduceMotion) }
-            }
-            if(report.unknownLessonLoss>0) Text("Ders dökümü eksik kayıtlarda "+LocalData.net(report.unknownLessonLoss)+" net kayıp var; derslere dağıtılmadı.",fontSize=12.sp,color=Amber)
             Text("Tekrar eden hatalar",fontSize=20.sp,fontWeight=FontWeight.Bold,color=DlColors.Ink)
             if(recurring.isEmpty()) DlCard { Text("Birden fazla denemede doğrulanmış ortak konu hatası henüz yok.",fontSize=13.sp,color=DlColors.Muted) }
-            else recurring.take(3).forEach { topic-> TopicEvidenceCard(topic,openEvidence,Red) }
+            else {
+                recurring.take(if(showRecurring)recurring.size else 2).forEach { topic-> TopicEvidenceCard(topic,openEvidence,Red) }
+                if(recurring.size>2) TextButton(onClick={showRecurring=!showRecurring}){Text(if(showRecurring)"Daha az" else "Tüm "+recurring.size+" tekrar eden konuyu göster",color=Blue)}
+            }
+            Text("En fazla net kaybettiren dersler",fontSize=20.sp,fontWeight=FontWeight.Bold,color=DlColors.Ink)
+            report.lessons.take(if(showLessons)report.lessons.size else 4).forEach { lesson ->
+                key(lesson.key,selected,window) { LessonLossCard(lesson,report.examCount,openEvidence,reduceMotion) }
+            }
+            if(report.lessons.size>4) TextButton(onClick={showLessons=!showLessons}){Text(if(showLessons)"İlk 4 dersi göster" else "Tüm "+report.lessons.size+" dersi göster",color=Blue)}
+            if(report.unknownLessonLoss>0) Text("Ders dökümü eksik kayıtlarda "+LocalData.net(report.unknownLessonLoss)+" net kayıp var; derslere dağıtılmadı.",fontSize=12.sp,color=Amber)
             Text("En çok net kaybettiren konular",fontSize=20.sp,fontWeight=FontWeight.Bold,color=DlColors.Ink)
             if(losses.isEmpty()) DlCard { Text("Konu etiketleri eksik. Karne veya soru röntgeniyle doğrula.",fontSize=13.sp,color=DlColors.Muted) }
             else {
@@ -77,7 +84,10 @@ fun InsightOverview(exams: List<ExamRecord>, category: String, onCategory: (Stri
             }
             Text("Kanıtlanmış güçlü konular",fontSize=20.sp,fontWeight=FontWeight.Bold,color=DlColors.Ink)
             if(strongest.isEmpty()) DlCard { Text("En az iki deneme ve beş açıkça doğrulanmış, hatasız soru gerekir.",fontSize=13.sp,color=DlColors.Muted) }
-            else strongest.take(3).forEach { topic->TopicEvidenceCard(topic,openEvidence,Green) }
+            else {
+                strongest.take(if(showStrengths)strongest.size else 3).forEach { topic->TopicEvidenceCard(topic,openEvidence,Green) }
+                if(strongest.size>3) TextButton(onClick={showStrengths=!showStrengths}){Text(if(showStrengths)"Daha az" else "Tüm güçlü konuları göster",color=Blue)}
+            }
         }
     }
 }
@@ -109,6 +119,10 @@ private fun LessonLossCard(lesson:LessonNetLoss,examCount:Int,onExam:(Long)->Uni
             Text(lesson.blank.toString()+" boş · "+lesson.blank+" net",fontSize=12.sp,color=Amber)
         }
         Text("Deneme başına "+LocalData.net(lesson.loss/lesson.exams)+" net kayıp",fontSize=12.sp,color=DlColors.Muted)
+        val mostWrong=lesson.topics.filter { it.wrong>0 }.maxByOrNull { it.wrong }
+        val mostBlank=lesson.topics.filter { it.blank>0 }.maxByOrNull { it.blank }
+        if(mostWrong!=null) Text("En çok yanlış: "+mostWrong.topic+" · "+mostWrong.wrong+" soru",fontSize=12.sp,color=Red,fontWeight=FontWeight.Medium)
+        if(mostBlank!=null) Text("En çok boş: "+mostBlank.topic+" · "+mostBlank.blank+" soru",fontSize=12.sp,color=Amber,fontWeight=FontWeight.Medium)
         val top=lesson.topics.filter { it.loss>0 }
         if(top.isNotEmpty()) {
             Spacer(Modifier.height(9.dp))
