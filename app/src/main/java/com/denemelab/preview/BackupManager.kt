@@ -30,7 +30,10 @@ object BackupManager {
     fun createSnapshot(
         context: Context,
         nowMillis: Long = System.currentTimeMillis()
-    ): BackupSnapshot = BackupSnapshot(
+    ): BackupSnapshot {
+        val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).getString("exams", "[]")
+        require(raw != null && ExamArchiveIntegrity.isComplete(raw)) { "Deneme arşivi eksik okunuyor; orijinal kayıt korundu. Eksik yedek dışa aktarılmadı." }
+        return BackupSnapshot(
         schemaVersion = BackupCodec.CURRENT_SCHEMA_VERSION,
         exportedAt = nowMillis,
         appVersion = BuildConfig.VERSION_NAME,
@@ -39,7 +42,8 @@ object BackupManager {
         focusCompletions = FocusJournal.load(context),
         target = LocalData.loadTarget(context),
         profile = LocalData.loadProfile(context)
-    )
+        )
+    }
 
     /**
      * Atomically writes [snapshot] into DenemeLab's SharedPreferences (`denemelab_local_v1`),
@@ -52,7 +56,11 @@ object BackupManager {
         context: Context,
         snapshot: BackupSnapshot,
         merge: Boolean = false
-    ): BackupSummary {
+    ): BackupSummary = synchronized(LocalData) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val original = prefs.getString("exams", "[]") ?: throw IOException("Mevcut deneme arşivi okunamadı.")
+        if (merge && !ExamArchiveIntegrity.isComplete(original)) throw IOException("Mevcut arşiv eksik okunuyor; birleştirme veri kaybına yol açabilir.")
+        require(ExamArchiveIntegrity.canWrite(snapshot.exams)) { "Yedek deneme verileri eksiksiz doğrulanamadı." }
         val finalExams = if (merge) {
             val byId = LinkedHashMap<Long, ExamRecord>()
             snapshot.exams.forEach { byId[it.id] = it }
@@ -121,8 +129,9 @@ object BackupManager {
             it.displayName.lowercase(Locale.forLanguageTag("tr-TR"))
         }
 
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        require(ExamArchiveIntegrity.canWrite(finalExams)) { "Birleştirilen deneme verileri doğrulanamadı." }
         val committed = prefs.edit()
+            .putString(ExamArchiveIntegrity.PREVIOUS_ARCHIVE_KEY, original)
             .putString("exams", ExamJsonCodec.encode(finalExams))
             .putString("questions", QuestionJsonCodec.encode(finalQuestions))
             .putString(FOCUS_KEY, FocusJournal.encode(finalFocus))
@@ -149,7 +158,7 @@ object BackupManager {
 
         PublisherCatalog.clearCache()
 
-        return BackupSummary(
+        BackupSummary(
             schemaVersion = snapshot.schemaVersion,
             exportedAt = snapshot.exportedAt,
             examCount = finalExams.size,
@@ -179,6 +188,11 @@ object BackupManager {
         merge: Boolean = false
     ): Result<BackupSummary> = runCatching {
         val json = readBoundedUtf8(context, uri)
+        val root = org.json.JSONObject(json)
+        if (root.has("exams") && !root.isNull("exams")) {
+            val rawExams = root.getJSONArray("exams").toString()
+            require(ExamArchiveIntegrity.isComplete(rawExams)) { "Yedek deneme listesi eksik veya bozuk; hiçbir kayıt değiştirilmedi." }
+        }
         val snapshot = BackupCodec.decode(json)
         restoreSnapshot(context, snapshot, merge = merge)
     }
