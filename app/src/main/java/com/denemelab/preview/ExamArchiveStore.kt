@@ -2,6 +2,7 @@ package com.denemelab.preview
 
 import android.content.ContentValues
 import android.content.Context
+import android.database.DatabaseErrorHandler
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import java.security.MessageDigest
@@ -20,7 +21,8 @@ object ExamArchiveStore {
     private const val CHUNK = 32_768
     private var helper: ArchiveDb? = null
 
-    private class ArchiveDb(context: Context) : SQLiteOpenHelper(context, "denemelab_archive.db", null, 1) {
+    private class ArchiveDb(context: Context) : SQLiteOpenHelper(context, "denemelab_archive.db", null, 1,
+        DatabaseErrorHandler { android.util.Log.e("ExamArchiveStore", "Arşiv veritabanı bozuk; otomatik silme engellendi.") }) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE archive_meta (key TEXT PRIMARY KEY NOT NULL, chunks INTEGER NOT NULL, digest TEXT NOT NULL)")
             db.execSQL("CREATE TABLE archive_chunks (key TEXT NOT NULL, position INTEGER NOT NULL, value TEXT NOT NULL, PRIMARY KEY(key,position))")
@@ -85,13 +87,17 @@ object ExamArchiveStore {
         }
     }
 
+    private fun exists(db: SQLiteDatabase, key: String): Boolean = db.rawQuery(
+        "SELECT 1 FROM archive_meta WHERE key=?", arrayOf(key)
+    ).use { it.moveToFirst() }
+
     private fun database(context: Context): SQLiteDatabase {
         val db = (helper ?: ArchiveDb(context.applicationContext).also { helper = it }).writableDatabase
         // Marker is the current archive itself, created in the same transaction as migration.
-        if (read(db, CURRENT) == null) {
+        if (!exists(db, CURRENT)) {
             val prefs = context.getSharedPreferences(LEGACY, Context.MODE_PRIVATE)
             transaction(db) {
-                if (read(db, CURRENT) == null) {
+                if (!exists(db, CURRENT)) {
                     listOf(PREVIOUS, BASELINE, OWNER).forEach { key ->
                         prefs.getString(key, null)?.let { write(db, key, it) }
                     }
