@@ -88,10 +88,11 @@ object LocalData {
      * Existing v0.3.x preference key remains unchanged (in-place upgrade).
      */
     @Synchronized
-    fun saveExams(context: Context, exams: List<ExamRecord>): Boolean = runCatching {
+    fun saveExams(context: Context, exams: List<ExamRecord>, expected: List<ExamRecord>? = null): Boolean = runCatching {
         val prefs = preferences(context)
         val before = prefs.getString("exams", "[]") ?: return false
         if (!ExamArchiveIntegrity.isComplete(before) || !ExamArchiveIntegrity.canWrite(exams)) return false
+        if (expected != null && ExamJsonCodec.decode(before).sortedBy { it.id } != expected.sortedBy { it.id }) return false
         val after = ExamJsonCodec.encode(exams)
         if (before == after) return true
         prefs.edit()
