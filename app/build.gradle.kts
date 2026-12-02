@@ -3,6 +3,11 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// A development build without Firebase configuration stays fully offline.
+if (file("google-services.json").isFile) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.denemelab.preview"
     compileSdk { version = release(36) { minorApiLevel = 1 } }
@@ -32,6 +37,9 @@ dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.coil.compose)
     implementation(libs.mlkit.text.recognition)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
     implementation("io.coil-kt:coil-svg:2.7.0")
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303")
