@@ -6,6 +6,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -79,9 +81,7 @@ fun AnalysisDashboard(
     reduceMotion: Boolean,
     onAddTopicToQuestionBank: ((TopicRiskV3) -> Unit)? = null
 ) {
-    val ctx = LocalContext.current
     val examListSnapshot = exams.toList()
-    var focusRecords by remember { mutableStateOf(FocusJournal.load(ctx)) }
     val scopes = remember(examListSnapshot, category) {
         AnalysisEngine.scopes(examListSnapshot, category)
     }
@@ -93,7 +93,6 @@ fun AnalysisDashboard(
     }
     var selectedScope by remember(category, defaultScopeKey) { mutableStateOf(defaultScopeKey) }
     var plotCount by remember { mutableIntStateOf(5) }
-    var expandedTopic by remember { mutableStateOf<String?>(null) }
 
     val current = remember(scopes, selectedScope, examListSnapshot, category) {
         scopes.firstOrNull { "${it.examType}|${it.detail}" == selectedScope }
@@ -102,8 +101,19 @@ fun AnalysisDashboard(
             ?: AnalysisScope(category, "TYT")
     }
     // A15: Memoize heavy analysis computations
-    val snapshot = remember(examListSnapshot, current) {
-        AnalysisEngine.analyze(examListSnapshot, current)
+    val validScoped = remember(examListSnapshot, current) {
+        examListSnapshot.filter { current.contains(it) &&
+            ExamRules.validCounts(it.category, it.examType, it.subject, it.correct, it.wrong, it.blank) }
+            .sortedWith(compareBy<ExamRecord> { it.examDate }.thenBy { it.createdAt }.thenBy { it.id })
+    }
+    // Raw-net statistics must use equal-length branch tests; the normalized
+    // laboratory and trend graph can still include all valid branch lengths.
+    val snapshot = remember(validScoped, current) {
+        val last = validScoped.lastOrNull()
+        val length = last?.let { it.correct + it.wrong + it.blank }
+        val comparable = if (current.category == "Branş" && length != null)
+            validScoped.filter { it.correct + it.wrong + it.blank == length } else validScoped
+        AnalysisEngine.analyze(comparable, current)
     }
     val stable = remember(snapshot.history, snapshot.questionLimit) {
         AnalysisIntelligence.stability(snapshot.history, snapshot.questionLimit)
@@ -122,7 +132,7 @@ fun AnalysisDashboard(
         Text("Analiz", color = Black, fontWeight = FontWeight.Bold, fontSize = 30.sp)
         Spacer(Modifier.height(6.dp))
         Text(
-            text = "Hangi konudan, neden net kaybettiğini gör; çalışma planına dönüştür.",
+            text = "Net, süre, konu ve hata verilerini profesyonel ölçekte incele.",
             color = Grey,
             fontSize = 13.sp
         )
@@ -156,7 +166,6 @@ fun AnalysisDashboard(
                     val label = if (countInScope > 0) "$baseLabel ($countInScope)" else baseLabel
                     AnalysisPill(label, scope == current, Modifier) {
                         selectedScope = key
-                        expandedTopic = null
                     }
                 }
             }
@@ -251,121 +260,16 @@ fun AnalysisDashboard(
         }
         Spacer(Modifier.height(23.dp))
 
-        // A14: Consolidated ONE clear priority diagnosis + FocusJournal action plan
-        // (eliminating the 3x duplicate priority topic lists across top card / TopicUi / bottom checklist).
-        SectionHeader(
-            title = "Öncelikli odak ve eylem planın",
-            subtitle = "Tekrar eden konular önce; kanıta dayalı çalışma ve doğrulama"
-        )
-        if (snapshot.priorities.isEmpty()) {
-            val topLessonRisk = lossRanking.firstOrNull()
-            DashboardCard {
-                Text(
-                    text = "ÖNCELİKLİ AÇIĞIN",
-                    fontSize = 11.sp,
-                    letterSpacing = 1.2.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Grey
-                )
-                Spacer(Modifier.height(8.dp))
-                if (topLessonRisk != null) {
-                    Text(
-                        text = topLessonRisk.lesson,
-                        color = Black,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(5.dp))
-                    Text(
-                        text = "${topLessonRisk.wrong} yanlış · ${topLessonRisk.blank} boş (Tavan +${LocalData.net(topLessonRisk.lostPotential)} net)",
-                        fontSize = 12.sp,
-                        color = Grey
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        text = "İlk adım: ${topLessonRisk.action}",
-                        color = Black,
-                        fontSize = 12.sp,
-                        lineHeight = 18.sp
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    lossRanking.take(3).forEach { lesson ->
-                        Text(
-                            text = "• ${lesson.lesson}: ${lesson.wrong} yanlış · ${lesson.blank} boş",
-                            color = Grey,
-                            fontSize = 12.sp,
-                            modifier = Modifier.padding(bottom = 4.dp)
-                        )
-                    }
-                } else {
-                    Text(
-                        text = "Henüz konu bazlı kayıt yok",
-                        color = Black,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Spacer(Modifier.height(7.dp))
-                    Text(
-                        text = "Yanlış ve boşların konularını detaylandır. Hangi konuya önce çalışman gerektiğini gerçek kayıtlardan çıkaracağız.",
-                        color = Grey,
-                        fontSize = 12.sp,
-                        lineHeight = 17.sp
-                    )
-                }
-                Spacer(Modifier.height(14.dp))
-                ThinAction("Konu detaylı deneme ekle", onAdd)
-            }
-        } else {
-            snapshot.priorities.take(3).forEachIndexed { index, topic ->
-                val topicId = FocusJournal.focusId(current, topic)
-                val completed = focusRecords.firstOrNull { it.id == topicId }
-                val isPrimary = index == 0
-                FocusPriorityCard(
-                    index = index,
-                    topic = topic,
-                    isPrimary = isPrimary,
-                    expand = expandedTopic == topicId || (isPrimary && expandedTopic == null),
-                    completion = completed,
-                    snapshot = snapshot,
-                    onExpand = {
-                        expandedTopic = if (expandedTopic == topicId) "" else topicId
-                    },
-                    onComplete = {
-                        val new = FocusCompletion(
-                            id = topicId,
-                            topicName = topic.label,
-                            lessonName = topic.lessonName,
-                            completedAt = System.currentTimeMillis(),
-                            baselineExamDate = latest.examDate,
-                            baselineExamNet = latest.net,
-                            baselineExamId = latest.id
-                        )
-                        val updated = listOf(new) + focusRecords.filterNot { it.id == topicId }
-                        if (FocusJournal.save(ctx, updated)) {
-                            focusRecords = updated
-                        } else {
-                            Toast.makeText(
-                                ctx,
-                                "Çalışma kaydı kaydedilemedi.",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    }
-                )
-                Spacer(Modifier.height(10.dp))
-            }
-            Text(
-                text = "Son ${snapshot.recent.size} karşılaştırılabilir denemenin ${snapshot.latestTaggedExams} tanesinde konu etiketi var. Etiketsiz yanlışlara konu uydurulmuyor.",
-                color = Grey,
-                fontSize = 11.sp,
-                lineHeight = 16.sp,
-                modifier = Modifier.padding(top = 3.dp)
-            )
-        }
+        SectionHeader("Performans laboratuvarı", "Gerçek kayıtlar · İstatistiksel ölçümler")
+        PerformanceLaboratory(examListSnapshot, current, reduceMotion)
         Spacer(Modifier.height(23.dp))
 
+        if (current.category == "Branş" && validScoped.size != snapshot.history.size) {
+            Text("Ham net ve süre kartları son denemeyle aynı soru sayısındaki kayıtları kullanır. Normalize grafik ve laboratuvar tüm geçerli soru sayılarını kapsar.", color = Grey, fontSize = 11.sp, lineHeight = 16.sp)
+            Spacer(Modifier.height(14.dp))
+        }
         // A11: Interactive Trend Chart with Y-axis, values, and tap-to-inspect tooltip
-        SectionHeader("Net ritmin", "Aynı sınav türünde ölçülen gerçek netlerin")
+        SectionHeader("Net ritmin", if (current.category == "Branş") "Soru sayısına göre normalize edilmiş net oranı" else "Aynı sınav türünde ölçülen gerçek netlerin")
         DashboardCard {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -383,21 +287,18 @@ fun AnalysisDashboard(
                         lineHeight = 14.sp
                     )
                 }
-                if (snapshot.history.size > 5) {
-                    AnalysisPill(
-                        label = if (plotCount == 5) "Son 5" else "Son 10",
-                        selected = false,
-                        modifier = Modifier
-                    ) {
-                        plotCount = if (plotCount == 5) 10 else 5
-                    }
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(5, 10, 30).forEach { count ->
+                    AnalysisPill("Son $count", plotCount == count, Modifier.weight(1f)) { plotCount = count }
                 }
             }
             Spacer(Modifier.height(12.dp))
-            val plotted = remember(snapshot.history, plotCount) {
-                snapshot.history.takeLast(plotCount)
+            val plotted = remember(validScoped, plotCount) {
+                validScoped.takeLast(plotCount)
             }
-            val trendPoints = remember(plotted) {
+            val trendPoints = remember(plotted, current) {
                 plotted.map { exam ->
                     val subtitleParts = buildList {
                         if (exam.publisher.isNotBlank()) add(exam.publisher)
@@ -405,7 +306,7 @@ fun AnalysisDashboard(
                         if (exam.durationSeconds > 0) add(ExamChronometerLogic.formatShortDuration(exam.durationSeconds))
                     }
                     DlTrendPoint(
-                        value = exam.net,
+                        value = if (current.category == "Branş") 100.0 * exam.net / (exam.correct + exam.wrong + exam.blank) else exam.net,
                         label = LocalData.date(exam.examDate),
                         subtitle = subtitleParts.joinToString(" · "),
                         badge = exam.difficulty.takeIf { it.isNotBlank() && it != "Belirtilmedi" }.orEmpty()
@@ -414,7 +315,8 @@ fun AnalysisDashboard(
             }
             DlInteractiveTrendChart(
                 points = trendPoints,
-                reduceMotion = reduceMotion
+                reduceMotion = reduceMotion,
+                valueUnit = if (current.category == "Branş") "% net oranı" else "net"
             )
             if (snapshot.previousAverage != null && snapshot.trendDelta != null) {
                 Spacer(Modifier.height(13.dp))
@@ -566,7 +468,7 @@ fun AnalysisDashboard(
         val contextInsight = snapshot.contextInsight
         if (contextInsight != null) {
             SectionHeader(
-                title = "Zorluk & ruh hali etkisi",
+                title = "Zorluk & ruh hali karşılaştırması",
                 subtitle = "Farklı sınav zorluklarında ve sınav modlarında ortalama net performansın"
             )
             ContextInsightCard(contextInsight = contextInsight)
@@ -575,32 +477,160 @@ fun AnalysisDashboard(
 
         // TopicOpportunityWorkspace (Simulator, Chronic Risk Map, Verified Strengths, Reason Breakdown)
         TopicOpportunityWorkspace(
-            exams = examListSnapshot,
+            exams = validScoped,
             scope = current,
             reduceMotion = reduceMotion,
             onAddExam = onAdd,
-            onAddTopicToQuestionBank = onAddTopicToQuestionBank
+            onAddTopicToQuestionBank = null
         )
         Spacer(Modifier.height(23.dp))
 
-        DashboardCard {
-            Text(
-                text = "Gelişimi doğrulamanın yolu",
-                color = Black,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "1. En üstteki tekrar eden konuyu seç.\n2. Kısa tekrar ve hedefli soru çözümü yap.\n3. Yeni denemede aynı konuyu yeniden etiketle ve gerçek değişimi gör.",
-                color = Grey,
-                fontSize = 12.sp,
-                lineHeight = 20.sp
-            )
-            Spacer(Modifier.height(13.dp))
-            ThinAction("Yeni denemeyle kontrol et", onAdd)
+
+    }
+}
+
+@Composable
+private fun PerformanceLaboratory(history: List<ExamRecord>, scope: AnalysisScope, reduceMotion: Boolean) {
+    var window by remember(scope) { mutableIntStateOf(10) }
+    val profile = remember(history, scope, window) {
+        PerformanceAnalytics.analyze(history, scope, if (window == 0) null else window)
+    }
+    fun format(value: Double?): String = value?.let { LocalData.net(it) } ?: "—"
+    DashboardCard {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            listOf(5 to "Son 5", 10 to "Son 10", 0 to "Tümü").forEach { (value, label) ->
+                AnalysisPill(label, window == value, Modifier.weight(1f)) { window = value }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text("NORMALİZE NET ORANI", fontSize = 10.sp, letterSpacing = 1.3.sp,
+            fontWeight = FontWeight.Bold, color = Grey)
+        Text(
+            profile.meanRate?.let { "%"+LocalData.net(it) } ?: "—",
+            fontSize = 34.sp, color = Black, fontWeight = FontWeight.Bold
+        )
+        Text("${profile.validCount} / ${profile.recordedCount} geçerli deneme · Denemeler eşit ağırlıklı",
+            fontSize = 11.sp, color = Grey)
+        if (profile.validCount != profile.recordedCount) {
+            Text("Soru toplamı geçersiz kayıtlar bu panelin hesaplamasına alınmadı; arşiv korunuyor.",
+                fontSize = 11.sp, color = Grey, lineHeight = 16.sp)
+        }
+        Spacer(Modifier.height(14.dp))
+        HorizontalDivider(color = Border)
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricLabel("Medyan (%)", format(profile.medianRate), Modifier.weight(1f))
+            MetricLabel("Sapma (yp)", format(profile.sampleDeviation), Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricLabel("Eğim (yp/deneme)", format(profile.slopePerExam), Modifier.weight(1f))
+            MetricLabel("İşaretleme doğruluğu (%)", format(profile.accuracy), Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            MetricLabel("Orta %50 aralığı",
+                if (profile.lowerQuartile != null && profile.upperQuartile != null)
+                    "${format(profile.lowerQuartile)}–${format(profile.upperQuartile)}" else "—",
+                Modifier.weight(1f))
+            MetricLabel("İşaretleme oranı (%)", format(profile.attemptRate), Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(18.dp))
+        val total = profile.correct + profile.wrong + profile.blank
+        if (total > 0L) {
+            val targetCorrect = profile.correct.toFloat() / total.toFloat()
+            val targetWrong = profile.wrong.toFloat() / total.toFloat()
+            val correctFraction by animateFloatAsState(targetCorrect, tween(if (reduceMotion) 0 else 450), label = "correct")
+            val wrongFraction by animateFloatAsState(targetWrong, tween(if (reduceMotion) 0 else 450), label = "wrong")
+            Canvas(Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(5.dp))
+                .semantics { contentDescription = "Doğru ${profile.correct}, yanlış ${profile.wrong}, boş ${profile.blank}" }) {
+                drawRect(Off)
+                val correctWidth = size.width * correctFraction.coerceIn(0f, 1f)
+                val wrongWidth = size.width * wrongFraction.coerceIn(0f, 1f)
+                drawRect(Color(0xFF15803D), size = Size(correctWidth, size.height))
+                drawRect(Color(0xFFDC2626), topLeft = Offset(correctWidth, 0f),
+                    size = Size(wrongWidth.coerceAtMost(size.width - correctWidth), size.height))
+            }
+            Spacer(Modifier.height(7.dp))
+            Text("D ${profile.correct}   ·   Y ${profile.wrong}   ·   B ${profile.blank}",
+                color = Grey, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(16.dp))
+        HorizontalDivider(color = Border)
+        Spacer(Modifier.height(14.dp))
+        Text("SÜRE / NET KORELASYONU", fontSize = 10.sp, letterSpacing = 1.1.sp,
+            fontWeight = FontWeight.Bold, color = Grey)
+        Spacer(Modifier.height(4.dp))
+        Text(profile.timeCorrelation?.let { "r = "+LocalData.net(it) } ?: "Yeterli değişken veri yok",
+            fontSize = 18.sp, fontWeight = FontWeight.SemiBold, color = Black)
+        Text("${profile.timedCount} süreli deneme · En az 8 eşleşmiş ve değişken gözlem gerekir.",
+            fontSize = 11.sp, color = Grey, lineHeight = 16.sp)
+        if (profile.timedObservations.size >= 2) {
+            Spacer(Modifier.height(12.dp))
+            TimingScatterPlot(profile.timedObservations, reduceMotion)
+        }
+        Spacer(Modifier.height(7.dp))
+        Text("yp: yüzde puan. Sapma için en az 3, eğim için en az 5 deneme gerekir. Eğim bir gelecek tahmini değildir; korelasyon nedensellik göstermez.",
+            fontSize = 10.sp, color = Grey, lineHeight = 15.sp)
+    }
+}
+
+@Composable
+private fun TimingScatterPlot(points: List<TimedObservation>, reduceMotion: Boolean) {
+    var selected by remember(points) { mutableStateOf<Long?>(null) }
+    var revealed by remember(points, reduceMotion) { mutableStateOf(reduceMotion) }
+    LaunchedEffect(points, reduceMotion) { revealed = true }
+    val alpha by animateFloatAsState(if (revealed) 1f else 0f, tween(if (reduceMotion) 0 else 360), label = "scatter")
+    val minX = points.minOf { it.secondsPerQuestion }
+    val maxX = points.maxOf { it.secondsPerQuestion }
+    val minY = points.minOf { it.netRate }
+    val maxY = points.maxOf { it.netRate }
+    val xPad = ((maxX - minX) * 0.1).coerceAtLeast(1.0)
+    val yPad = ((maxY - minY) * 0.1).coerceAtLeast(1.0)
+    fun coordinate(point: TimedObservation, width: Float, height: Float, padding: Float): Offset {
+        val x = ((point.secondsPerQuestion - minX + xPad) / (maxX - minX + 2 * xPad)).toFloat()
+        val y = ((point.netRate - minY + yPad) / (maxY - minY + 2 * yPad)).toFloat()
+        return Offset(padding + x * (width - 2 * padding).coerceAtLeast(1f),
+            height - padding - y * (height - 2 * padding).coerceAtLeast(1f))
+    }
+    Text("NET ORANI (%)", color = Grey, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+    Canvas(Modifier.fillMaxWidth().height(164.dp)
+        .semantics { contentDescription = "Süre ve net dağılımı, ${points.size} deneme" }
+        .pointerInput(points) {
+            detectTapGestures { tap ->
+                val nearest = points.minByOrNull {
+                    val c = coordinate(it, size.width.toFloat(), size.height.toFloat(), 14.dp.toPx())
+                    (tap.x - c.x) * (tap.x - c.x) + (tap.y - c.y) * (tap.y - c.y)
+                }
+                selected = nearest?.examId
+            }
+        }) {
+        val pad = 14.dp.toPx()
+        for (i in 0..4) {
+            val y = pad + (size.height - 2 * pad).coerceAtLeast(1f) * i / 4f
+            drawLine(Border, Offset(pad, y), Offset(size.width - pad, y), strokeWidth = 1.dp.toPx())
+        }
+        points.forEach { point ->
+            val center = coordinate(point, size.width, size.height, pad)
+            val active = selected == point.examId
+            if (active) drawCircle(Black.copy(alpha = 0.13f * alpha), 10.dp.toPx(), center)
+            drawCircle(if (active) Black else Grey, if (active) 5.dp.toPx() else 3.5.dp.toPx(), center, alpha = alpha)
         }
     }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text("${LocalData.net(minX)} sn/soru", fontSize = 10.sp, color = Grey)
+        Text("${LocalData.net(maxX)} sn/soru", fontSize = 10.sp, color = Grey)
+    }
+    val active = points.firstOrNull { it.examId == selected }
+    Spacer(Modifier.height(8.dp))
+    Text(
+        active?.let { "${it.label} · ${LocalData.net(it.secondsPerQuestion)} sn/soru · %${LocalData.net(it.netRate)} net oranı" }
+            ?: "Noktalara dokunarak deneme değerlerini incele.",
+        color = Black, fontSize = 11.sp, lineHeight = 16.sp
+    )
 }
 
 @Composable

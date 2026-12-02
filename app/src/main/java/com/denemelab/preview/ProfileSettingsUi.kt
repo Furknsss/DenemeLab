@@ -396,7 +396,8 @@ fun DenemeLabSettingsDialog(
     onExportBackup: (() -> Unit)? = null,
     onShareBackup: (() -> Unit)? = null,
     onImportBackup: (() -> Unit)? = null,
-    onBackupRestored: ((BackupSummary) -> Unit)? = null
+    onBackupRestored: ((BackupSummary) -> Unit)? = null,
+    onCloudChanged: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -426,6 +427,24 @@ fun DenemeLabSettingsDialog(
         }
     }
 
+    val recoveryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            isWorking = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    BackupManager.exportArchiveRecoveryToUri(context, uri)
+                }
+                isWorking = false
+                statusMessage = result.fold(
+                    onSuccess = { "Ham arşiv kurtarma kopyası kaydedildi." },
+                    onFailure = { it.message ?: "Kurtarma kopyası kaydedilemedi." }
+                )
+            }
+        }
+    }
+
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -433,11 +452,11 @@ fun DenemeLabSettingsDialog(
             isWorking = true
             scope.launch {
                 val res = withContext(Dispatchers.IO) {
-                    BackupManager.importFromUri(context, uri, merge = false)
+                    BackupManager.importFromUri(context, uri, merge = true)
                 }
                 isWorking = false
                 res.onSuccess { summary ->
-                    val msg = "Yedek geri yüklendi: ${summary.examCount} deneme, ${summary.questionCount} soru."
+                    val msg = "Yedek birleştirildi: ${summary.examCount} deneme, ${summary.questionCount} soru."
                     statusMessage = msg
                     onBackupRestored?.invoke(summary)
                     Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
@@ -481,7 +500,7 @@ fun DenemeLabSettingsDialog(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    "Tüm denemelerini, soru kumbaranı, konu odaklarını ve hedef bilgilerini JSON olarak yedekleyebilir veya başka bir cihaza aktarabilirsin.",
+                    "Deneme ve hedef kayıtlarını JSON olarak aktar. Birleştirmede mevcut denemeler silinmez; çakışan kimlikler reddedilir. Eski kayıt alanları da korunur. Fotoğraf dosyaları bu JSON yedeğine dahil değildir.",
                     color = Muted,
                     fontSize = 11.sp
                 )
@@ -558,7 +577,7 @@ fun DenemeLabSettingsDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Yedekten Geri Yükle (JSON)",
+                            text = "Yedekten Birleştir (JSON)",
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(13.dp),
@@ -570,6 +589,21 @@ fun DenemeLabSettingsDialog(
                     }
                 }
 
+                Surface(
+                    onClick = { recoveryLauncher.launch("denemelab_arsiv_kurtarma.json") },
+                    enabled = !isWorking,
+                    color = Subtle,
+                    shape = RoundedCornerShape(13.dp),
+                    border = BorderStroke(1.dp, Border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Ham arşiv kurtarma kopyası", modifier = Modifier.fillMaxWidth().padding(13.dp),
+                        color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center)
+                }
+                Text("Okuma hatasında bile mevcut ve son önceki deneme verisini saklar. Teknik kurtarma içindir; normal yedek olarak içe aktarılamaz.",
+                    color = Muted, fontSize = 11.sp)
+
                 if (!statusMessage.isNullOrBlank()) {
                     Text(
                         text = statusMessage!!,
@@ -579,6 +613,8 @@ fun DenemeLabSettingsDialog(
                     )
                 }
 
+                HorizontalDivider(color = Border)
+                CloudArchiveSettings(onChanged = onCloudChanged)
                 HorizontalDivider(color = Border)
                 Text("Tema", color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                 Text("Beyaz / siyah premium tema", color = Muted, fontSize = 12.sp)

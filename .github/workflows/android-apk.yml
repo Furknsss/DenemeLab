@@ -2,7 +2,7 @@ name: DenemeLab Android APK
 
 on:
   push:
-    branches: [main, feat/analysis-topic-simulator-v08]
+    branches: [main, feat/analysis-topic-simulator-v08, feature/denemelab-x-analytics-core]
   workflow_dispatch:
 
 permissions:
@@ -29,6 +29,14 @@ jobs:
           packages: platform-tools
       - name: Install Android platform and build tools
         run: sdkmanager 'platforms;android-36.1' 'build-tools;36.0.0'
+      - name: Configure optional Firebase client
+        env:
+          FIREBASE_ANDROID_CONFIG: ${{ secrets.FIREBASE_ANDROID_CONFIG }}
+        run: |
+          if [ -n "$FIREBASE_ANDROID_CONFIG" ]; then
+            printf '%s' "$FIREBASE_ANDROID_CONFIG" > app/google-services.json
+            python3 -c 'import json; d=json.load(open("app/google-services.json")); assert any(c.get("client_info",{}).get("android_client_info",{}).get("package_name")=="com.denemelab.preview" for c in d["client"])'
+          fi
       - name: Run deterministic domain unit tests
         run: bash ./gradlew :app:testDebugUnitTest --no-daemon --no-configuration-cache --max-workers=2
       - name: Build independent test APK
@@ -38,6 +46,14 @@ jobs:
           test -s app/build/outputs/apk/debug/app-debug.apk
           unzip -t app/build/outputs/apk/debug/app-debug.apk | tail -1
           sha256sum app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload unit-test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DenemeLab-Unit-Test-Reports
+          path: app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

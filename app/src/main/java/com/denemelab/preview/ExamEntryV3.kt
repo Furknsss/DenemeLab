@@ -294,16 +294,12 @@ fun ExamEntryV3(
     var editingIssue by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
 
+    var fourGroupTyt by remember(editingExam) { mutableStateOf(editingExam?.let { it.examType == "TYT" && it.parts.size == 4 } == true) }
     val numbers = remember(editingExam) {
         mutableStateMapOf<String, Pair<Int, Int>>().apply {
             if (editingExam != null && editingExam.parts.isNotEmpty()) {
                 val rawMap = editingExam.parts.associate { it.key to (it.correct to it.wrong) }
-                val expanded = if (editingExam.examType == "TYT" && editingExam.parts.size == 4) {
-                    ReportTableParser.expandTytFourGroupToDetailed(rawMap)
-                } else {
-                    rawMap
-                }
-                putAll(expanded)
+                putAll(rawMap)
             }
         }
     }
@@ -386,13 +382,10 @@ fun ExamEntryV3(
             if (detectedType == "AYT" && parsed.detectedTrack.isNotBlank()) {
                 track = parsed.detectedTrack
             }
-            val normalizedCounts = if (detectedType == "TYT" &&
-                parsed.counts.keys.any { it in setOf("tyt_sosyal", "tyt_matematik", "tyt_fen") }
-            ) {
-                ReportTableParser.expandTytFourGroupToDetailed(parsed.counts)
-            } else {
-                parsed.counts
-            }
+            fourGroupTyt = detectedType == "TYT" &&
+                parsed.counts.keys.any { it in setOf("tyt_sosyal","tyt_matematik","tyt_fen") } &&
+                !ExamStructure.tytDetailed.all { parsed.counts.containsKey(it.key) }
+            val normalizedCounts = parsed.counts
             numbers.clear()
             verifiedKeys.clear()
             normalizedCounts.forEach { (key, value) ->
@@ -417,7 +410,8 @@ fun ExamEntryV3(
         }
     }
 
-    val templates = ExamStructure.subjectsForEntry(examType, if (examType == "AYT") track else "")
+    val templates = if (examType == "TYT" && fourGroupTyt) ExamStructure.tyt
+        else ExamStructure.subjectsForEntry(examType, if (examType == "AYT") track else "")
     val parts = templates.map { item ->
         val (c, w) = numbers[item.key] ?: (0 to 0)
         SubjectScore(item.key, item.title, item.questions, c, w)
@@ -807,6 +801,7 @@ fun ExamEntryV3(
                             )
                         }
                         reportResult?.let { report ->
+                            if (fourGroupTyt && examType == "TYT") Text("Karne dört ana test toplamı içeriyor. Alt dersler uydurulmadan ana test olarak kaydedilir.", fontSize = 12.sp, color = DlColors.Warning)
                             val expectedCount = templates.size
                             Text(
                                 text = "${ verifiedKeys.count { it.value && it.key in templates.map(SubjectTemplate::key) } }/$expectedCount ders algılandı" +
@@ -815,6 +810,18 @@ fun ExamEntryV3(
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 13.sp
                             )
+                            val taggedWrong = issueItems.filter { it.kind == "Yanlış" }.sumOf { it.count }
+                            val taggedBlank = issueItems.filter { it.kind == "Boş" }.sumOf { it.count }
+                            Text("Okunan ders: "+(expectedCount-unverifiedCount)+"/"+expectedCount+
+                                " · Konusu bilinen yanlış: "+taggedWrong+"/"+wrong+
+                                " · Boş: "+taggedBlank+"/"+blanks,
+                                color = if(unverifiedCount==0 && taggedWrong==wrong && taggedBlank==blanks)
+                                    DlColors.Positive else DlColors.Warning,
+                                fontSize=12.sp,fontWeight=FontWeight.SemiBold)
+                            if(taggedWrong<wrong || taggedBlank<blanks) {
+                                Text("Eksik konu etiketleri analizde bilinmiyor olarak tutulur; doğrulayarak tamamlayabilirsin.",
+                                    color=DlColors.Warning,fontSize=11.sp)
+                            }
                             report.warnings.forEach {
                                 Text(it, color = Muted, fontSize = 11.sp)
                             }

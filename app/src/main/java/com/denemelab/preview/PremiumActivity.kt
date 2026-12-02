@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -96,8 +97,7 @@ private val TABS = listOf(
     NavTab("Anasayfa", Icons.Rounded.Home),
     NavTab("Denemeler", Icons.Rounded.Description),
     NavTab("Analiz", Icons.Rounded.Analytics),
-    NavTab("İlerlemem", Icons.Rounded.Timeline),
-    NavTab("Soru Kumbaram", Icons.Rounded.Bookmarks)
+    NavTab("İstatistiklerim", Icons.Rounded.Timeline)
 )
 
 class PremiumActivity : ComponentActivity() {
@@ -117,12 +117,94 @@ class PremiumActivity : ComponentActivity() {
 private fun DenemeLabApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var attempt by remember { mutableIntStateOf(0) }
+    var loaded by remember { mutableStateOf<Result<List<ExamRecord>>?>(null) }
+    var recoveryStatus by remember { mutableStateOf("") }
+    var recoveryWorking by remember { mutableStateOf(false) }
+    var pendingRestore by remember { mutableStateOf<Uri?>(null) }
+    LaunchedEffect(attempt) {
+        loaded = null
+        loaded = withContext(Dispatchers.IO) {
+            runCatching {
+                val raw = ExamArchiveStore.current(context)
+                check(ExamArchiveIntegrity.isComplete(raw)) { "Deneme arşivi eksik okunuyor." }
+                ExamJsonCodec.decode(raw)
+            }
+        }
+    }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            recoveryWorking = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) { BackupManager.exportArchiveRecoveryToUri(context, uri) }
+                recoveryStatus = result.fold({ "Kurtarma dosyası kaydedildi." }, { it.message ?: "Kurtarma dosyası kaydedilemedi." })
+                recoveryWorking = false
+            }
+        }
+    }
+    val importPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        pendingRestore = uri
+    }
+    val initial = loaded
+    if (initial == null || initial.isFailure) {
+        MaterialTheme(colorScheme = lightColorScheme(primary = Ink, background = Light, surface = Color.White)) {
+            Column(Modifier.fillMaxSize().background(Light).statusBarsPadding().navigationBarsPadding().padding(24.dp),
+                verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("DenemeLab X", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(18.dp))
+                if (initial == null) {
+                    CircularProgressIndicator(color = Ink)
+                    Spacer(Modifier.height(12.dp))
+                    Text("Deneme arşivi doğrulanıyor", color = Grey, fontSize = 13.sp)
+                } else {
+                    Text("Arşiv güvenlik modu", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Arşiv eksiksiz okunamadığı için boş veya hatalı bir deneme listesi açılmadı. Mevcut dosyalar otomatik silinmedi.",
+                        color = Grey, fontSize = 13.sp, lineHeight = 19.sp, textAlign = TextAlign.Center)
+                    Spacer(Modifier.height(18.dp))
+                    TextButton(enabled = !recoveryWorking, onClick = { export.launch("denemelab_arsiv_kurtarma.json") }) {
+                        Text("Ham kurtarma kopyasını kaydet")
+                    }
+                    TextButton(enabled = !recoveryWorking, onClick = { importPicker.launch(arrayOf("application/json", "text/plain")) }) {
+                        Text("Doğrulanmış JSON yedeğinden kurtar")
+                    }
+                    TextButton(enabled = !recoveryWorking, onClick = { attempt++ }) { Text("Tekrar kontrol et") }
+                    if (recoveryStatus.isNotBlank()) Text(recoveryStatus, color = Grey, fontSize = 12.sp)
+                }
+            }
+            pendingRestore?.let { uri ->
+                AlertDialog(onDismissRequest = { pendingRestore = null },
+                    title = { Text("Deneme arşivini kurtar") },
+                    text = { Text("Seçilen doğrulanmış yedek deneme arşivinin yerine geçer. Mevcut ham arşiv önceki sürüm olarak korunur. Bulut otomatik eşitlemesi kapatılır.") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            pendingRestore = null
+                            recoveryWorking = true
+                            scope.launch {
+                                val result = withContext(Dispatchers.IO) { BackupManager.recoverExamsFromUri(context, uri) }
+                                recoveryWorking = false
+                                result.onSuccess { attempt++ }.onFailure { recoveryStatus = it.message ?: "Kurtarma başarısız." }
+                            }
+                        }) { Text("Arşivi kurtar") }
+                    },
+                    dismissButton = { TextButton(onClick = { pendingRestore = null }) { Text("Vazgeç") } })
+            }
+        }
+        return
+    }
+    DenemeLabLoadedApp(initial.getOrThrow())
+}
+
+@Composable
+private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val publishers = remember {
         mutableStateListOf<PublisherBrand>().apply { addAll(PublisherCatalog.list(context)) }
     }
     var savingExam by remember { mutableStateOf(false) }
     val exams = remember {
-        mutableStateListOf<ExamRecord>().apply { addAll(LocalData.loadExams(context)) }
+        mutableStateListOf<ExamRecord>().apply { addAll(initialExams) }
     }
     val questions = remember {
         mutableStateListOf<QuestionRecord>().apply { addAll(LocalData.loadQuestions(context)) }
@@ -136,6 +218,7 @@ private fun DenemeLabApp() {
     var showAtlasDialog by remember { mutableStateOf(false) }
     var openSelectedDetail by remember { mutableStateOf(false) }
     var tab by remember { mutableIntStateOf(0) }
+    var showStatisticsDetails by remember { mutableStateOf(false) }
     var showAddExam by remember { mutableStateOf(false) }
     var editingExam by remember { mutableStateOf<ExamRecord?>(null) }
     var pendingPdfUri by remember { mutableStateOf<Uri?>(null) }
@@ -148,6 +231,25 @@ private fun DenemeLabApp() {
     var generalMode by remember { mutableStateOf("Genel") }
     var analysisMode by remember { mutableStateOf("Genel") }
     var progressScope by remember { mutableStateOf("TYT") }
+
+    var cloudAutoEnabled by remember { mutableStateOf(CloudArchiveSync.autoEnabled(context)) }
+    val syncExamSnapshot = exams.toList()
+    LaunchedEffect(syncExamSnapshot, cloudAutoEnabled, savingExam, showAddExam, showSettingsDialog, openedExam?.id) {
+        if (!cloudAutoEnabled || savingExam || showAddExam || showSettingsDialog || openedExam != null) return@LaunchedEffect
+        kotlinx.coroutines.delay(1500)
+        try {
+            val result = CloudArchiveSync.sync(context)
+            if (result.changedLocally) {
+                val updated = LocalData.loadExams(context)
+                exams.clear()
+                exams.addAll(updated)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Toast.makeText(context, e.localizedMessage ?: "Bulut eşitleme tamamlanamadı; yerel arşiv korundu.", Toast.LENGTH_LONG).show()
+        }
+    }
 
     LaunchedEffect(target.programCode) {
         if (target.programCode > 0) {
@@ -195,7 +297,7 @@ private fun DenemeLabApp() {
                     title = TABS[tab].title,
                     profile = studentProfile,
                     showAddExam = tab == 1,
-                    showAddQuestion = tab == 4,
+                    showAddQuestion = false,
                     onAddExam = {
                         editingExam = null
                         pendingPdfUri = null
@@ -217,7 +319,6 @@ private fun DenemeLabApp() {
                     when (selected) {
                         0 -> HomeScreen(
                             exams = exams,
-                            questions = questions,
                             reduceMotion = reduceMotion,
                             onAdd = {
                                 editingExam = null
@@ -242,7 +343,7 @@ private fun DenemeLabApp() {
                             onChronometer = { showChronometerDialog = true },
                             onDetail = { openedExam = it }
                         )
-                        2 -> AnalysisDashboard(
+                        2 -> InsightOverview(
                             exams = exams,
                             category = analysisMode,
                             onCategory = { analysisMode = it },
@@ -253,26 +354,14 @@ private fun DenemeLabApp() {
                                 showAddExam = true
                             },
                             reduceMotion = reduceMotion,
-                            onAddTopicToQuestionBank = { risk ->
-                                val now = System.currentTimeMillis()
-                                val draft = QuestionRecord(
-                                    id = now,
-                                    title = "${risk.lessonName} · ${risk.topic}",
-                                    subject = risk.lessonName,
-                                    topic = risk.topic,
-                                    source = "Analiz Kronik Açık",
-                                    outcome = if (risk.wrong >= risk.blank) "Yanlış" else "Boş",
-                                    correctStreak = 0,
-                                    createdAt = now,
-                                    note = if (risk.commonReason != "Belirtilmedi") {
-                                        "Baskın neden: ${risk.commonReason}"
-                                    } else ""
-                                )
-                                editingQuestion = draft
-                                showAddQuestion = true
-                            }
+                            onExam = { openedExam = it },
+                            evidenceRefresh = openedExam != null
                         )
-                        3 -> ProgressScreen(
+                        3 -> if (!showStatisticsDetails) {
+                            StatisticsOverview(exams,reduceMotion) { showStatisticsDetails = true }
+                        } else Column(Modifier.fillMaxSize()) {
+                            androidx.compose.material3.TextButton(onClick = { showStatisticsDetails = false }) { Text("← İstatistik özetine dön") }
+                            Box(Modifier.weight(1f)) { ProgressScreen(
                             exams = exams,
                             selectedScope = progressScope,
                             onScopeChange = { progressScope = it },
@@ -311,6 +400,8 @@ private fun DenemeLabApp() {
                             program = selectedProgram,
                             reduceMotion = reduceMotion
                         )
+                            }
+                        }
                         else -> QuestionBankScreen(
                             questions = questions,
                             onAdd = {
@@ -416,7 +507,7 @@ private fun DenemeLabApp() {
                                     finalRecord.publisher,
                                     submission.newPublisherLogo
                                 )
-                                LocalData.saveExams(context, updatedList)
+                                LocalData.saveExams(context, updatedList, expected = previousExams)
                             }
                         }
                         savingExam = false
@@ -461,7 +552,7 @@ private fun DenemeLabApp() {
                 LocalData.saveQuestions(context, questions)
                 showAddQuestion = false
                 editingQuestion = null
-                tab = 4
+                tab = 1
             }
         )
     }
@@ -491,7 +582,17 @@ private fun DenemeLabApp() {
                 LocalData.saveReduceMotion(context, it)
             },
             onDismiss = { showSettingsDialog = false },
+            onCloudChanged = {
+                cloudAutoEnabled = CloudArchiveSync.autoEnabled(context)
+                val latest = LocalData.loadExams(context)
+                if (exams.toList().sortedBy { it.id } != latest.sortedBy { it.id }) {
+                    exams.clear()
+                    exams.addAll(latest)
+                }
+            },
             onBackupRestored = {
+                CloudArchiveSync.setAutoEnabled(context, false)
+                cloudAutoEnabled = false
                 exams.clear()
                 exams.addAll(LocalData.loadExams(context))
                 questions.clear()
@@ -555,8 +656,9 @@ private fun DenemeLabApp() {
                 showAddExam = true
             },
             onDelete = { exam ->
-                val remaining = exams.filterNot { it.id == exam.id }
-                if (LocalData.saveExams(context, remaining)) {
+                val before = exams.toList()
+                val remaining = before.filterNot { it.id == exam.id }
+                if (LocalData.saveExams(context, remaining, expected = before)) {
                     exams.clear()
                     exams.addAll(remaining)
                     openedExam = null
@@ -762,7 +864,6 @@ private fun BlankState(
 @Composable
 private fun HomeScreen(
     exams: List<ExamRecord>,
-    questions: List<QuestionRecord>,
     reduceMotion: Boolean,
     onAdd: () -> Unit,
     onChronometer: () -> Unit,
@@ -782,7 +883,7 @@ private fun HomeScreen(
     val last = activePool.firstOrNull()
 
     ScrollScreen {
-        Headline("Genel Bakış", "Netlerin, odağın ve bir sonraki adımın.")
+        Headline("Genel Bakış", "Denemelerin, ölçümlerin ve performans geçmişin.")
         if (last == null) {
             BlankState(
                 title = "İlk denemenle başla",
@@ -870,62 +971,30 @@ private fun HomeScreen(
             }
         }
         Spacer(Modifier.height(27.dp))
-        SectionTitle("Gündeminde ne var?")
-        val dueTodayCount = remember(questions.toList()) {
-            SpacedRepetition.dueQueue(questions).size
-        }
+        SectionTitle("Deneme arşivi")
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PremiumCard(Modifier.weight(1f).clickable { onNavigate(3) }) {
-                Text(
-                    text = exams.size.toString(),
-                    fontSize = 29.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Ink
-                )
+            PremiumCard(Modifier.weight(1f).clickable { onNavigate(1) }) {
+                Text(generals.size.toString(), fontSize = 29.sp,
+                    fontWeight = FontWeight.Bold, color = Ink)
                 Spacer(Modifier.height(6.dp))
-                Muted("Kayıtlı deneme")
+                Muted("Genel deneme")
             }
-            PremiumCard(Modifier.weight(1f).clickable { onNavigate(4) }) {
-                Text(
-                    text = questions.count { !it.completed }.toString(),
-                    fontSize = 29.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Ink
-                )
+            PremiumCard(Modifier.weight(1f).clickable { onNavigate(1) }) {
+                Text(branches.size.toString(), fontSize = 29.sp,
+                    fontWeight = FontWeight.Bold, color = Ink)
                 Spacer(Modifier.height(6.dp))
-                Muted(if (dueTodayCount > 0) "Tekrar bekleyen ($dueTodayCount bugün)" else "Tekrar bekleyen soru")
+                Muted("Branş denemesi")
             }
         }
-        Spacer(Modifier.height(20.dp))
-        PremiumCard(Modifier.fillMaxWidth().clickable { onNavigate(4) }) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "0 Hata Kitapçığı",
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 16.sp,
-                    color = Ink
-                )
-                if (dueTodayCount > 0) {
-                    DlBadge(
-                        text = "Bugün Tekrar Et ($dueTodayCount)",
-                        containerColor = DlColors.Ink,
-                        contentColor = Color.White
-                    )
-                }
-            }
+        Spacer(Modifier.height(16.dp))
+        PremiumCard(Modifier.fillMaxWidth().clickable { onNavigate(2) }) {
+            Text("Performans laboratuvarı", fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold, color = Ink)
             Spacer(Modifier.height(6.dp))
-            Muted("Yanlış ve boş bıraktığın soruları fotoğraflarıyla kaydet, 1-3-7-14 gün aralıklı tekrarlarla tamamla.")
+            Muted("Net, konu, hata dağılımı, süre ve istikrar verilerini incele.")
             Spacer(Modifier.height(12.dp))
-            Text(
-                text = "Soru Kumbarama git  →",
-                color = Ink,
-                fontWeight = FontWeight.Medium,
-                fontSize = 12.sp
-            )
+            Text("Analizleri aç  →", color = Ink, fontSize = 12.sp,
+                fontWeight = FontWeight.Medium)
         }
     }
 }

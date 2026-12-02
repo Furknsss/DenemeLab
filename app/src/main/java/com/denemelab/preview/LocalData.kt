@@ -79,7 +79,7 @@ object LocalData {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     fun loadExams(context: Context): List<ExamRecord> = runCatching {
-        ExamJsonCodec.decode(preferences(context).getString("exams", "[]") ?: "[]")
+        ExamJsonCodec.decode(ExamArchiveStore.current(context))
     }.getOrElse { emptyList() }
 
     /**
@@ -87,8 +87,15 @@ object LocalData {
      * than claiming that a record has been saved before disk persistence.
      * Existing v0.3.x preference key remains unchanged (in-place upgrade).
      */
-    fun saveExams(context: Context, exams: List<ExamRecord>): Boolean =
-        preferences(context).edit().putString("exams", ExamJsonCodec.encode(exams)).commit()
+    @Synchronized
+    fun saveExams(context: Context, exams: List<ExamRecord>, expected: List<ExamRecord>? = null): Boolean = runCatching {
+        val before = ExamArchiveStore.current(context)
+        if (!ExamArchiveIntegrity.isComplete(before) || !ExamArchiveIntegrity.canWrite(exams)) return false
+        if (expected != null && ExamJsonCodec.decode(before).sortedBy { it.id } != expected.sortedBy { it.id }) return false
+        val after = ExamJsonCodec.encode(exams)
+        ExamArchiveStore.replace(context, before, after)
+        true
+    }.getOrDefault(false)
 
     fun loadQuestions(context: Context): List<QuestionRecord> = runCatching {
         QuestionJsonCodec.decode(preferences(context).getString("questions", "[]") ?: "[]")

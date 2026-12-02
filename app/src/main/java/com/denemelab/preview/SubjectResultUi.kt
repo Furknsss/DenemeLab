@@ -271,6 +271,8 @@ fun ExamDetailsV2(
                         }
                     }
 
+                    Spacer(Modifier.height(16.dp))
+                    QuestionEvidencePanel(exam)
                     Spacer(Modifier.height(19.dp))
                     Surface(
                         modifier = Modifier.fillMaxWidth(),

@@ -30,33 +30,43 @@ object BackupManager {
     fun createSnapshot(
         context: Context,
         nowMillis: Long = System.currentTimeMillis()
-    ): BackupSnapshot = BackupSnapshot(
+    ): BackupSnapshot {
+        val raw = ExamArchiveStore.current(context)
+        require(ExamArchiveIntegrity.isComplete(raw)) { "Deneme arşivi eksik okunuyor; orijinal kayıt korundu. Eksik yedek dışa aktarılmadı." }
+        return BackupSnapshot(
         schemaVersion = BackupCodec.CURRENT_SCHEMA_VERSION,
         exportedAt = nowMillis,
         appVersion = BuildConfig.VERSION_NAME,
-        exams = LocalData.loadExams(context),
+        exams = ExamJsonCodec.decode(raw),
         questions = LocalData.loadQuestions(context),
         focusCompletions = FocusJournal.load(context),
         target = LocalData.loadTarget(context),
         profile = LocalData.loadProfile(context)
-    )
+        )
+    }
 
     /**
-     * Atomically writes [snapshot] into DenemeLab's SharedPreferences (`denemelab_local_v1`),
+     * Restores legacy metadata in preferences and commits exam records transactionally in SQLite,
      * registers any new publisher names into [PublisherCatalog], and invalidates cached catalog state.
      *
      * When [merge] is `true`, incoming records are merged with existing local records by ID
-     * (incoming record wins on ID collision) rather than wiping existing records.
+     * (conflicting IDs are rejected) rather than wiping existing records.
      */
     fun restoreSnapshot(
         context: Context,
         snapshot: BackupSnapshot,
         merge: Boolean = false
-    ): BackupSummary {
+    ): BackupSummary = synchronized(LocalData) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val original = ExamArchiveStore.current(context)
+        if (merge && !ExamArchiveIntegrity.isComplete(original)) throw IOException("Mevcut arşiv eksik okunuyor; birleştirme veri kaybına yol açabilir.")
+        require(ExamArchiveIntegrity.canWrite(snapshot.exams)) { "Yedek deneme verileri eksiksiz doğrulanamadı." }
         val finalExams = if (merge) {
             val byId = LinkedHashMap<Long, ExamRecord>()
             snapshot.exams.forEach { byId[it.id] = it }
-            LocalData.loadExams(context).forEach { existing ->
+            ExamJsonCodec.decode(original).forEach { existing ->
+                val incoming = byId[existing.id]
+                require(incoming == null || incoming == existing) { "Aynı kimlikli farklı deneme kayıtları var; birleştirme durduruldu." }
                 byId.putIfAbsent(existing.id, existing)
             }
             byId.values.sortedByDescending { it.createdAt }
@@ -121,9 +131,8 @@ object BackupManager {
             it.displayName.lowercase(Locale.forLanguageTag("tr-TR"))
         }
 
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        require(ExamArchiveIntegrity.canWrite(finalExams)) { "Birleştirilen deneme verileri doğrulanamadı." }
         val committed = prefs.edit()
-            .putString("exams", ExamJsonCodec.encode(finalExams))
             .putString("questions", QuestionJsonCodec.encode(finalQuestions))
             .putString(FOCUS_KEY, FocusJournal.encode(finalFocus))
             .putString(PUBLISHER_KEY, PublisherCatalog.encode(mergedPublishers))
@@ -147,9 +156,10 @@ object BackupManager {
             throw IOException("Yedek verileri cihaza kaydedilemedi.")
         }
 
+        ExamArchiveStore.replace(context, original, ExamJsonCodec.encode(finalExams), allowRecovery = !merge)
         PublisherCatalog.clearCache()
 
-        return BackupSummary(
+        BackupSummary(
             schemaVersion = snapshot.schemaVersion,
             exportedAt = snapshot.exportedAt,
             examCount = finalExams.size,
@@ -158,6 +168,27 @@ object BackupManager {
             hasTarget = finalTarget.university.isNotBlank() || finalTarget.department.isNotBlank() || finalTarget.programCode > 0L,
             hasProfile = finalProfile.firstName.isNotBlank() || finalProfile.surname.isNotBlank()
         )
+    }
+
+    /**
+     * Export exact raw bytes as JSON strings, even when the legacy decoder cannot read them.
+     * This is a recovery bundle, not a normal restore file.
+     */
+    fun exportArchiveRecoveryToUri(context: Context, uri: Uri): Result<Unit> = runCatching {
+        val bundle = synchronized(LocalData) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            org.json.JSONObject()
+                .put("format", "denemelab-archive-recovery-v1")
+                .put("exportedAt", System.currentTimeMillis())
+                .put("currentArchiveRaw", runCatching { ExamArchiveStore.current(context) }.getOrNull() ?: org.json.JSONObject.NULL)
+                .put("previousArchiveRaw", runCatching { ExamArchiveStore.previous(context) }.getOrNull() ?: org.json.JSONObject.NULL)
+                .put("legacyArchiveRaw", prefs.getString("exams", "[]") ?: "[]")
+                .put("legacyPreviousRaw", prefs.getString(ExamArchiveIntegrity.PREVIOUS_ARCHIVE_KEY, null) ?: org.json.JSONObject.NULL)
+                .toString()
+        }
+        val out = context.contentResolver.openOutputStream(uri, "wt")
+            ?: throw IOException("Kurtarma dosyası açılamadı.")
+        out.use { it.write(bundle.toByteArray(StandardCharsets.UTF_8)); it.flush() }
     }
 
     fun exportToUri(context: Context, uri: Uri): Result<BackupSummary> = runCatching {
@@ -179,8 +210,29 @@ object BackupManager {
         merge: Boolean = false
     ): Result<BackupSummary> = runCatching {
         val json = readBoundedUtf8(context, uri)
+        val root = org.json.JSONObject(json)
+        require(root.has("exams") && !root.isNull("exams")) { "Bu dosyada deneme arşivi yok; mevcut arşiv değiştirilmedi." }
+        if (root.has("exams") && !root.isNull("exams")) {
+            val rawExams = root.getJSONArray("exams").toString()
+            require(ExamArchiveIntegrity.isComplete(rawExams)) { "Yedek deneme listesi eksik veya bozuk; hiçbir kayıt değiştirilmedi." }
+        }
         val snapshot = BackupCodec.decode(json)
         restoreSnapshot(context, snapshot, merge = merge)
+    }
+
+    /** Explicit recovery of exam records only, retaining the previous raw archive. */
+    fun recoverExamsFromUri(context: Context, uri: Uri): Result<Unit> = runCatching {
+        val root = org.json.JSONObject(readBoundedUtf8(context, uri))
+        val raw = root.getJSONArray("exams").toString()
+        require(ExamArchiveIntegrity.isComplete(raw)) { "Yedek deneme arşivi doğrulanamadı." }
+        require(ExamArchiveIntegrity.canWrite(ExamJsonCodec.decode(raw))) { "Yedek kayıtları eksiksiz değil." }
+        synchronized(LocalData) {
+            val before = ExamArchiveStore.current(context)
+            // The next cloud sync must be a deliberate manual operation.
+            check(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putBoolean("cloud_auto_foreground_v1", false).commit())
+            ExamArchiveStore.replace(context, before, raw, allowRecovery = true)
+        }
     }
 
     fun shareBackup(context: Context): Result<Unit> = runCatching {

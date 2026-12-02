@@ -2,6 +2,9 @@ package com.denemelab.preview
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
@@ -11,6 +14,7 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -55,6 +59,167 @@ object ExamReportScanner {
         }
     }
 
+    /** Bound bitmap memory even for unusually tall or wide scanned pages. */
+    fun pdfRenderSize(width: Int, height: Int): Pair<Int, Int> {
+        val w = width.coerceAtLeast(1).toDouble()
+        val h = height.coerceAtLeast(1).toDouble()
+        val idealWidth = (w * 2.0).coerceIn(1600.0, 2400.0)
+        val scale = minOf(idealWidth / w, 4096.0 / h, kotlin.math.sqrt(6_000_000.0 / (w * h)))
+        return (w * scale).toInt().coerceAtLeast(1) to (h * scale).toInt().coerceAtLeast(1)
+    }
+
+    /**
+     * Do not merge separate result sheets with conflicting subject counts or metadata.
+     * OCR candidates remain user-reviewed; no fabricated certainty.
+     */
+    fun selectPdfCandidate(pages: List<ReportResult>, combined: ReportResult, truncated: Boolean): ReportResult {
+        val nonempty = pages.filter { it.foundCount > 0 }
+        val conflicting = nonempty.indices.any { i ->
+            (i + 1 until nonempty.size).any { j ->
+                val a = nonempty[i]
+                val b = nonempty[j]
+                a.detectedExamType != b.detectedExamType ||
+                    (a.detectedTrack.isNotBlank() && b.detectedTrack.isNotBlank() && a.detectedTrack != b.detectedTrack) ||
+                    (a.detectedPublisher.isNotBlank() && b.detectedPublisher.isNotBlank() && a.detectedPublisher != b.detectedPublisher) ||
+                    a.counts.any { (key, value) -> b.counts[key]?.let { it != value } == true }
+            }
+        }
+        val candidates = if (conflicting) pages else pages + combined
+        val best = candidates.maxWithOrNull(
+            compareBy<ReportResult> { it.foundCount }.thenBy { it.outcomes.size }.thenBy { it.topics.size }
+        ) ?: combined
+        val extra = buildList {
+            if (conflicting) add("PDF sayfalarında çelişen deneme sonuçları bulundu. Birleştirilmedi; seçilen sonucu kontrol et.")
+            if (truncated) add("PDF sayfa sınırı nedeniyle tüm sayfalar okunmadı. Sonucu kontrol et.")
+        }
+        return best.copy(warnings = (best.warnings + extra).distinct())
+    }
+
+    /** Power-of-two sample factor; image decoding is bounded before allocation. */
+    fun photoSampleSize(width: Int, height: Int): Int {
+        require(width > 0 && height > 0)
+        var factor = 1
+        while (true) {
+            val w = (width.toLong() + factor - 1) / factor
+            val h = (height.toLong() + factor - 1) / factor
+            if (maxOf(w, h) <= 4096L && w * h <= 6_000_000L) return factor
+            factor *= 2
+        }
+    }
+
+    private fun decodeUprightPhoto(context: Context, uri: Uri): Bitmap {
+        val resolver = context.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        (resolver.openInputStream(uri) ?: throw IOException("Fotoğraf açılamadı.")).use {
+            BitmapFactory.decodeStream(it, null, bounds)
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("Fotoğraf biçimi okunamadı.")
+        val orientation = runCatching {
+            resolver.openInputStream(uri)?.use {
+                ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
+            }
+        }.getOrNull() ?: ExifInterface.ORIENTATION_NORMAL
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = photoSampleSize(bounds.outWidth, bounds.outHeight)
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val decoded = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+            ?: throw IOException("Fotoğraf çözümlenemedi.")
+        val transform = Matrix()
+        when (orientation) {
+            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> transform.setScale(-1f, 1f)
+            ExifInterface.ORIENTATION_ROTATE_180 -> transform.setRotate(180f)
+            ExifInterface.ORIENTATION_FLIP_VERTICAL -> transform.setScale(1f, -1f)
+            ExifInterface.ORIENTATION_TRANSPOSE -> { transform.setRotate(90f); transform.postScale(-1f, 1f) }
+            ExifInterface.ORIENTATION_ROTATE_90 -> transform.setRotate(90f)
+            ExifInterface.ORIENTATION_TRANSVERSE -> { transform.setRotate(270f); transform.postScale(-1f, 1f) }
+            ExifInterface.ORIENTATION_ROTATE_270 -> transform.setRotate(270f)
+        }
+        if (transform.isIdentity) return decoded
+        return try {
+            Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, transform, true).also {
+                if (it !== decoded) decoded.recycle()
+            }
+        } catch (e: Throwable) {
+            decoded.recycle()
+            throw e
+        }
+    }
+
+    /** A second pass recovers faint text; the original remains the source of truth. */
+    private fun enhanced(bitmap: Bitmap): Bitmap {
+        val scale = minOf(2.0, 4096.0 / maxOf(bitmap.width,bitmap.height),
+            kotlin.math.sqrt(6_000_000.0 / (bitmap.width.toDouble()*bitmap.height)))
+        val w = (bitmap.width * scale).toInt().coerceAtLeast(1)
+        val h = (bitmap.height * scale).toInt().coerceAtLeast(1)
+        val output = Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(output)
+        val matrix = android.graphics.ColorMatrix().apply { setSaturation(0f) }
+        matrix.postConcat(android.graphics.ColorMatrix(floatArrayOf(
+            1.65f,0f,0f,0f,-55f, 0f,1.65f,0f,0f,-55f,
+            0f,0f,1.65f,0f,-55f, 0f,0f,0f,1f,0f)))
+        val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = android.graphics.ColorMatrixColorFilter(matrix)
+        }
+        canvas.drawColor(Color.WHITE)
+        canvas.drawBitmap(bitmap,null,android.graphics.Rect(0,0,w,h),paint)
+        return output
+    }
+
+    /** Merge only independent agreeing readings, never choose conflicting counts by OCR length. */
+    fun reconcilePasses(original: ReportResult, alternative: ReportResult): ReportResult {
+        if (original.detectedExamType != alternative.detectedExamType ||
+            (original.detectedTrack.isNotBlank() && alternative.detectedTrack.isNotBlank() &&
+                original.detectedTrack != alternative.detectedTrack)) {
+            return original.copy(warnings=(original.warnings+"OCR geçişlerinde sınav türü uyuşmuyor. Kontrol et.").distinct())
+        }
+        val counts = linkedMapOf<String,Pair<Int,Int>>()
+        val conflicts = mutableListOf<String>()
+        val groupKeys = setOf("tyt_sosyal","tyt_matematik","tyt_fen")
+        val mixed = original.detectedExamType == "TYT" &&
+            original.counts.keys.any { it in groupKeys } != alternative.counts.keys.any { it in groupKeys }
+        if (mixed) return (if (original.foundCount >= alternative.foundCount) original else alternative).let {
+            it.copy(warnings=(it.warnings+"OCR geçişlerinde ders ayrıntı düzeyi farklı; ayrı tablolar birleştirilmedi.").distinct())
+        }
+        for (key in original.counts.keys + alternative.counts.keys) {
+            val a=original.counts[key];val b=alternative.counts[key]
+            if(a!=null && b!=null && a!=b) conflicts.add(key)
+            else (a?:b)?.let { counts[key]=it }
+        }
+        val templates = if (original.detectedExamType=="TYT" && counts.keys.any { it in groupKeys })
+            ExamStructure.tyt else ExamStructure.subjectsForEntry(original.detectedExamType,original.detectedTrack.ifBlank { alternative.detectedTrack })
+        val parts=templates.mapNotNull { t -> counts[t.key]?.let { SubjectScore(t.key,t.title,t.questions,it.first,it.second) } }
+        val outcomes = (original.outcomes+alternative.outcomes)
+            .groupBy { TopicAnalyticsV3.identity(it.lessonKey,it.topic) }.values.mapNotNull { candidates ->
+                if(candidates.map { Triple(it.correct,it.wrong,it.blank) }.distinct().size==1) candidates.first() else null
+            }
+        val valid = TopicAnalyticsV3.filterValidOutcomesPerLesson(outcomes,parts)
+        val issues=valid.flatMap { o -> buildList {
+            if(o.wrong>0) add(ExamTopicIssue(o.lessonKey,o.lessonName,o.topic,"Yanlış",o.wrong,provenance="Belge OCR"))
+            if(o.blank>0) add(ExamTopicIssue(o.lessonKey,o.lessonName,o.topic,"Boş",o.blank,provenance="Belge OCR"))
+        } }
+        val warnings = buildList {
+            if(conflicts.isNotEmpty()) add("Çelişen dersler okunmuş sayılmadı: "+conflicts.joinToString())
+            val missing=templates.filterNot { counts.containsKey(it.key) }
+            if(missing.isNotEmpty()) add("Eksik dersler: "+missing.joinToString { it.title })
+            val unknownWrong=parts.sumOf { it.wrong }-issues.filter { it.kind=="Yanlış" }.sumOf { it.count }
+            val unknownBlank=parts.sumOf { it.blank }-issues.filter { it.kind=="Boş" }.sumOf { it.count }
+            if(unknownWrong>0 || unknownBlank>0) add("Konu etiketi eksik: "+unknownWrong+" yanlış, "+unknownBlank+" boş. Belgeden doğrula.")
+            if(valid.size<outcomes.size) add("Bazı konu toplamları ders toplamlarıyla uyuşmadı.")
+        }
+        return original.copy(counts=counts,topics=issues,outcomes=valid,warnings=(original.warnings+alternative.warnings+warnings).distinct(),
+            title=original.title.ifBlank { alternative.title },detectedTrack=original.detectedTrack.ifBlank { alternative.detectedTrack },
+            detectedPublisher=original.detectedPublisher.ifBlank { alternative.detectedPublisher })
+    }
+
+    private suspend fun parseEnhanced(recognizer: TextRecognizer, bitmap: Bitmap, original: ReportResult): ReportResult {
+        val improved=enhanced(bitmap)
+        return try {
+            val text=processImage(recognizer,InputImage.fromBitmap(improved,0))
+            reconcilePasses(original,ReportTableParser.parse(text.text,extractWords(text,0f),improved.width))
+        } finally { improved.recycle() }
+    }
+
     suspend fun recognize(context: Context, uri: Uri): ReportResult = withContext(Dispatchers.IO) {
         val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty()
         if (mime.equals("application/pdf", ignoreCase = true) ||
@@ -62,22 +227,25 @@ object ExamReportScanner {
         ) {
             return@withContext recognizePdf(context, uri)
         }
-        val image = InputImage.fromFilePath(context, uri)
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        val bitmap = decodeUprightPhoto(context, uri)
         try {
-            val text = processImage(recognizer, image)
-            val words = extractWords(text, yOffset = 0f)
-            val width = uprightWidth(image.width, image.height, image.rotationDegrees)
-            ReportTableParser.parse(text.text, words, width)
+            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            try {
+                val text = processImage(recognizer, InputImage.fromBitmap(bitmap, 0))
+                val original=ReportTableParser.parse(text.text, extractWords(text, yOffset = 0f), bitmap.width)
+                parseEnhanced(recognizer,bitmap,original)
+            } finally {
+                recognizer.close()
+            }
         } finally {
-            recognizer.close()
+            bitmap.recycle()
         }
     }
 
     suspend fun recognizePdf(
         context: Context,
         uri: Uri,
-        maxPages: Int = 3
+        maxPages: Int = 10
     ): ReportResult = withContext(Dispatchers.IO) {
         val pfd = context.contentResolver.openFileDescriptor(uri, "r")
             ?: throw IOException("PDF dosyası açılamadı.")
@@ -99,9 +267,7 @@ object ExamReportScanner {
                         renderer.openPage(pageIndex).use { page ->
                             val rawW = page.width.coerceAtLeast(1)
                             val rawH = page.height.coerceAtLeast(1)
-                            val targetW = max(1600, rawW * 2).coerceAtMost(2400)
-                            val scale = targetW.toFloat() / rawW.toFloat()
-                            val targetH = max(1, (rawH * scale).roundToInt())
+                            val (targetW, targetH) = pdfRenderSize(rawW, rawH)
                             if (pageIndex == 0) {
                                 referenceWidth = targetW
                             }
@@ -113,7 +279,7 @@ object ExamReportScanner {
                                 val text = processImage(recognizer, input)
                                 val pageWords = extractWords(text, yOffset = 0f)
                                 val singlePageResult = ReportTableParser.parse(text.text, pageWords, targetW)
-                                pageResults.add(singlePageResult)
+                                pageResults.add(parseEnhanced(recognizer,bitmap,singlePageResult))
 
                                 if (text.text.isNotBlank()) {
                                     if (combinedRaw.isNotEmpty()) combinedRaw.append('\n')
@@ -141,12 +307,7 @@ object ExamReportScanner {
                         combinedWords,
                         referenceWidth
                     )
-                    val allCandidates = pageResults + combinedResult
-                    allCandidates.maxWithOrNull(
-                        compareBy<ReportResult> { it.foundCount }
-                            .thenBy { it.outcomes.size }
-                            .thenBy { it.topics.size }
-                    ) ?: combinedResult
+                    selectPdfCandidate(pageResults, combinedResult, pageLimit < renderer.pageCount)
                 }
             }
         } finally {
@@ -155,10 +316,13 @@ object ExamReportScanner {
     }
 
     private suspend fun processImage(recognizer: TextRecognizer, image: InputImage): Text =
-        suspendCancellableCoroutine { cont ->
-            recognizer.process(image)
-                .addOnSuccessListener { if (cont.isActive) cont.resume(it) }
-                .addOnFailureListener { if (cont.isActive) cont.resumeWith(Result.failure(it)) }
+        withContext(NonCancellable) {
+            suspendCancellableCoroutine { cont ->
+                recognizer.process(image)
+                    .addOnSuccessListener { if (cont.isActive) cont.resume(it) }
+                    .addOnFailureListener { if (cont.isActive) cont.resumeWith(Result.failure(it)) }
+                    .addOnCanceledListener { cont.cancel() }
+            }
         }
 
     private fun extractWords(text: Text, yOffset: Float): List<ScannedWord> =
