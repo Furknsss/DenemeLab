@@ -452,11 +452,11 @@ fun DenemeLabSettingsDialog(
             isWorking = true
             scope.launch {
                 val res = withContext(Dispatchers.IO) {
-                    BackupManager.importFromUri(context, uri, merge = false)
+                    BackupManager.importFromUri(context, uri, merge = true)
                 }
                 isWorking = false
                 res.onSuccess { summary ->
-                    val msg = "Yedek geri yüklendi: ${summary.examCount} deneme, ${summary.questionCount} soru."
+                    val msg = "Yedek birleştirildi: ${summary.examCount} deneme, ${summary.questionCount} soru."
                     statusMessage = msg
                     onBackupRestored?.invoke(summary)
                     Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
@@ -500,7 +500,7 @@ fun DenemeLabSettingsDialog(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    "Deneme ve hedef kayıtlarını JSON olarak aktar. Eski kayıt alanları da korunur. Fotoğraf dosyaları bu JSON yedeğine dahil değildir.",
+                    "Deneme ve hedef kayıtlarını JSON olarak aktar. Birleştirmede mevcut denemeler silinmez; çakışan kimlikler reddedilir. Eski kayıt alanları da korunur. Fotoğraf dosyaları bu JSON yedeğine dahil değildir.",
                     color = Muted,
                     fontSize = 11.sp
                 )
@@ -577,7 +577,7 @@ fun DenemeLabSettingsDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Yedekten Geri Yükle (JSON)",
+                            text = "Yedekten Birleştir (JSON)",
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(13.dp),
