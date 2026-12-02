@@ -74,10 +74,11 @@ object DlColors {
     val InkSoft = Color(0xFF2C2C2C)
     val Body = Color(0xFF4A4A4A)
     val Muted = Color(0xFF737373)
-    val Canvas = Color(0xFFF8F8F8)
+    val Canvas = Color(0xFFF3F5F8)
+    val Accent = Color(0xFF0067D5)
     val Surface = Color(0xFFFFFFFF)
-    val Subtle = Color(0xFFF2F2F2)
-    val Border = Color(0xFFE8E8E8)
+    val Subtle = Color(0xFFF0F3F7)
+    val Border = Color(0xFFE2E7EF)
     val Track = Color(0xFFDCDCDC)
     val ChartRamp = listOf(
         Color(0xFF111111),
@@ -86,11 +87,11 @@ object DlColors {
         Color(0xFF999999),
         Color(0xFFC4C4C4)
     )
-    val Positive = Color(0xFF166534)
+    val Positive = Color(0xFF167447)
     val PositiveTint = Color(0xFFECFDF3)
-    val Negative = Color(0xFF991B1B)
+    val Negative = Color(0xFFB92442)
     val NegativeTint = Color(0xFFFEF2F2)
-    val Warning = Color(0xFF92400E)
+    val Warning = Color(0xFF925900)
     val WarningTint = Color(0xFFFFFBEB)
 }
 
@@ -221,7 +222,7 @@ fun DlPill(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null
 ) {
-    val containerColor = if (selected) DlColors.Ink else DlColors.Subtle
+    val containerColor = if (selected) DlColors.Accent else DlColors.Subtle
     val contentColor = if (selected) Color.White else DlColors.Body
     val border = if (selected) null else BorderStroke(1.dp, DlColors.Border)
     Surface(
@@ -485,7 +486,7 @@ fun DlInteractiveTrendChart(
     val textMeasurer = rememberTextMeasurer()
     val axisStyle = remember { TextStyle(fontSize = 10.sp, color = DlColors.Muted, fontWeight = FontWeight.Medium) }
     val pointLabelStyle = remember { TextStyle(fontSize = 10.sp, color = DlColors.Muted, fontWeight = FontWeight.Medium) }
-    val selectedPointStyle = remember { TextStyle(fontSize = 10.sp, color = DlColors.Ink, fontWeight = FontWeight.Bold) }
+    val selectedPointStyle = remember { TextStyle(fontSize = 10.sp, color = DlColors.Accent, fontWeight = FontWeight.Bold) }
 
     val accessibilityText = remember(validPoints, valueUnit) {
         validPoints.joinToString(", ") { "${it.label}: ${valueFormatter(it.value)} $valueUnit" }
@@ -502,7 +503,7 @@ fun DlInteractiveTrendChart(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-                color = DlColors.Ink,
+                color = DlColors.Accent,
                 contentColor = Color.White
             ) {
                 Row(
@@ -633,7 +634,7 @@ fun DlInteractiveTrendChart(
                 path = areaPath,
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        DlColors.Ink.copy(alpha = 0.14f * progress),
+                        DlColors.Accent.copy(alpha = 0.14f * progress),
                         Color.Transparent
                     ),
                     startY = plotTop,
@@ -649,7 +650,7 @@ fun DlInteractiveTrendChart(
             }
             drawPath(
                 path = linePath,
-                color = DlColors.Ink,
+                color = DlColors.Accent,
                 style = Stroke(
                     width = 2.5.dp.toPx(),
                     cap = StrokeCap.Round,
@@ -660,7 +661,7 @@ fun DlInteractiveTrendChart(
             selectedIndex?.let { sel ->
                 coords.getOrNull(sel)?.let { c ->
                     drawLine(
-                        color = DlColors.Ink.copy(alpha = 0.25f),
+                        color = DlColors.Accent.copy(alpha = 0.25f),
                         start = Offset(c.x, plotTop),
                         end = Offset(c.x, plotBottom),
                         strokeWidth = 1.dp.toPx(),
@@ -679,18 +680,18 @@ fun DlInteractiveTrendChart(
                 val isSelected = idx == selectedIndex
                 if (isSelected) {
                     drawCircle(
-                        color = DlColors.Ink.copy(alpha = 0.14f),
+                        color = DlColors.Accent.copy(alpha = 0.14f),
                         radius = 9.dp.toPx(),
                         center = c
                     )
                     drawCircle(
-                        color = DlColors.Ink,
+                        color = DlColors.Accent,
                         radius = 5.dp.toPx(),
                         center = c
                     )
                 } else {
                     drawCircle(
-                        color = DlColors.Ink,
+                        color = DlColors.Accent,
                         radius = 4.dp.toPx(),
                         center = c
                     )
