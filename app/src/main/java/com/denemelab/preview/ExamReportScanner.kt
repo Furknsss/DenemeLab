@@ -146,6 +146,80 @@ object ExamReportScanner {
         }
     }
 
+    /** A second pass recovers faint text; the original remains the source of truth. */
+    private fun enhanced(bitmap: Bitmap): Bitmap {
+        val scale = minOf(2.0, 4096.0 / maxOf(bitmap.width,bitmap.height),
+            kotlin.math.sqrt(6_000_000.0 / (bitmap.width.toDouble()*bitmap.height)))
+        val w = (bitmap.width * scale).toInt().coerceAtLeast(1)
+        val h = (bitmap.height * scale).toInt().coerceAtLeast(1)
+        val output = Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(output)
+        val matrix = android.graphics.ColorMatrix().apply { setSaturation(0f) }
+        matrix.postConcat(android.graphics.ColorMatrix(floatArrayOf(
+            1.65f,0f,0f,0f,-55f, 0f,1.65f,0f,0f,-55f,
+            0f,0f,1.65f,0f,-55f, 0f,0f,0f,1f,0f)))
+        val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = android.graphics.ColorMatrixColorFilter(matrix)
+        }
+        canvas.drawColor(Color.WHITE)
+        canvas.drawBitmap(bitmap,null,android.graphics.Rect(0,0,w,h),paint)
+        return output
+    }
+
+    /** Merge only independent agreeing readings, never choose conflicting counts by OCR length. */
+    fun reconcilePasses(original: ReportResult, alternative: ReportResult): ReportResult {
+        if (original.detectedExamType != alternative.detectedExamType ||
+            (original.detectedTrack.isNotBlank() && alternative.detectedTrack.isNotBlank() &&
+                original.detectedTrack != alternative.detectedTrack)) {
+            return original.copy(warnings=(original.warnings+"OCR geçişlerinde sınav türü uyuşmuyor. Kontrol et.").distinct())
+        }
+        val counts = linkedMapOf<String,Pair<Int,Int>>()
+        val conflicts = mutableListOf<String>()
+        val groupKeys = setOf("tyt_sosyal","tyt_matematik","tyt_fen")
+        val mixed = original.detectedExamType == "TYT" &&
+            original.counts.keys.any { it in groupKeys } != alternative.counts.keys.any { it in groupKeys }
+        if (mixed) return (if (original.foundCount >= alternative.foundCount) original else alternative).let {
+            it.copy(warnings=(it.warnings+"OCR geçişlerinde ders ayrıntı düzeyi farklı; ayrı tablolar birleştirilmedi.").distinct())
+        }
+        for (key in original.counts.keys + alternative.counts.keys) {
+            val a=original.counts[key];val b=alternative.counts[key]
+            if(a!=null && b!=null && a!=b) conflicts.add(key)
+            else (a?:b)?.let { counts[key]=it }
+        }
+        val templates = if (original.detectedExamType=="TYT" && counts.keys.any { it in groupKeys })
+            ExamStructure.tyt else ExamStructure.subjectsForEntry(original.detectedExamType,original.detectedTrack.ifBlank { alternative.detectedTrack })
+        val parts=templates.mapNotNull { t -> counts[t.key]?.let { SubjectScore(t.key,t.title,t.questions,it.first,it.second) } }
+        val outcomes = (original.outcomes+alternative.outcomes)
+            .groupBy { TopicAnalyticsV3.identity(it.lessonKey,it.topic) }.values.mapNotNull { candidates ->
+                if(candidates.map { Triple(it.correct,it.wrong,it.blank) }.distinct().size==1) candidates.first() else null
+            }
+        val valid = TopicAnalyticsV3.filterValidOutcomesPerLesson(outcomes,parts)
+        val issues=valid.flatMap { o -> buildList {
+            if(o.wrong>0) add(ExamTopicIssue(o.lessonKey,o.lessonName,o.topic,"Yanlış",o.wrong,provenance="Belge OCR"))
+            if(o.blank>0) add(ExamTopicIssue(o.lessonKey,o.lessonName,o.topic,"Boş",o.blank,provenance="Belge OCR"))
+        } }
+        val warnings = buildList {
+            if(conflicts.isNotEmpty()) add("Çelişen dersler okunmuş sayılmadı: "+conflicts.joinToString())
+            val missing=templates.filterNot { counts.containsKey(it.key) }
+            if(missing.isNotEmpty()) add("Eksik dersler: "+missing.joinToString { it.title })
+            val unknownWrong=parts.sumOf { it.wrong }-issues.filter { it.kind=="Yanlış" }.sumOf { it.count }
+            val unknownBlank=parts.sumOf { it.blank }-issues.filter { it.kind=="Boş" }.sumOf { it.count }
+            if(unknownWrong>0 || unknownBlank>0) add("Konu etiketi eksik: "+unknownWrong+" yanlış, "+unknownBlank+" boş. Belgeden doğrula.")
+            if(valid.size<outcomes.size) add("Bazı konu toplamları ders toplamlarıyla uyuşmadı.")
+        }
+        return original.copy(counts=counts,topics=issues,outcomes=valid,warnings=(original.warnings+alternative.warnings+warnings).distinct(),
+            title=original.title.ifBlank { alternative.title },detectedTrack=original.detectedTrack.ifBlank { alternative.detectedTrack },
+            detectedPublisher=original.detectedPublisher.ifBlank { alternative.detectedPublisher })
+    }
+
+    private suspend fun parseEnhanced(recognizer: TextRecognizer, bitmap: Bitmap, original: ReportResult): ReportResult {
+        val improved=enhanced(bitmap)
+        return try {
+            val text=processImage(recognizer,InputImage.fromBitmap(improved,0))
+            reconcilePasses(original,ReportTableParser.parse(text.text,extractWords(text,0f),improved.width))
+        } finally { improved.recycle() }
+    }
+
     suspend fun recognize(context: Context, uri: Uri): ReportResult = withContext(Dispatchers.IO) {
         val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty()
         if (mime.equals("application/pdf", ignoreCase = true) ||
@@ -158,7 +232,8 @@ object ExamReportScanner {
             val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             try {
                 val text = processImage(recognizer, InputImage.fromBitmap(bitmap, 0))
-                ReportTableParser.parse(text.text, extractWords(text, yOffset = 0f), bitmap.width)
+                val original=ReportTableParser.parse(text.text, extractWords(text, yOffset = 0f), bitmap.width)
+                parseEnhanced(recognizer,bitmap,original)
             } finally {
                 recognizer.close()
             }
@@ -170,7 +245,7 @@ object ExamReportScanner {
     suspend fun recognizePdf(
         context: Context,
         uri: Uri,
-        maxPages: Int = 3
+        maxPages: Int = 10
     ): ReportResult = withContext(Dispatchers.IO) {
         val pfd = context.contentResolver.openFileDescriptor(uri, "r")
             ?: throw IOException("PDF dosyası açılamadı.")
@@ -204,7 +279,7 @@ object ExamReportScanner {
                                 val text = processImage(recognizer, input)
                                 val pageWords = extractWords(text, yOffset = 0f)
                                 val singlePageResult = ReportTableParser.parse(text.text, pageWords, targetW)
-                                pageResults.add(singlePageResult)
+                                pageResults.add(parseEnhanced(recognizer,bitmap,singlePageResult))
 
                                 if (text.text.isNotBlank()) {
                                     if (combinedRaw.isNotEmpty()) combinedRaw.append('\n')
