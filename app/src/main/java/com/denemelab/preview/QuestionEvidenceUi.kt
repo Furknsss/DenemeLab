@@ -25,6 +25,8 @@ import java.io.File
 fun QuestionEvidencePanel(exam: ExamRecord) {
     val sections = remember(exam) { QuestionEvidenceMatching.sections(exam) }
     var expanded by remember(exam.id) { mutableStateOf(false) }
+    var sharedPdf by remember(exam.id) { mutableStateOf<Uri?>(null) }
+    var sharedReport by remember(exam.id) { mutableStateOf<String?>(null) }
     DlCard(modifier = Modifier.fillMaxWidth()) {
         Text("Soru röntgeni", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = DlColors.Ink)
         Text("Kitapçık ve karne · Gerçek soru düzeyinde analiz", fontSize = 12.sp, color = DlColors.Muted)
@@ -39,17 +41,20 @@ fun QuestionEvidencePanel(exam: ExamRecord) {
                         FilterChip(selected == i, { selected = i }, label = { Text(section.title) })
                     }
                 }
-                key(sections[selected].key) { QuestionEvidenceSection(exam,sections[selected]) }
+                key(sections[selected].key) {
+                    QuestionEvidenceSection(exam,sections[selected], sharedPdf, { sharedPdf = it },
+                        sharedReport, { sharedReport = it })
+                }
             }
         }
     }
 }
 
 @Composable
-private fun QuestionEvidenceSection(exam: ExamRecord, section: EvidenceSection) {
+private fun QuestionEvidenceSection(exam: ExamRecord, section: EvidenceSection,
+    pdf: Uri?, onPdf: (Uri) -> Unit, sharedReport: String?, onReport: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var pdf by remember { mutableStateOf<Uri?>(null) }
     var firstPage by remember { mutableStateOf("1") }
     var lastPage by remember { mutableStateOf("1") }
     var firstNumber by remember { mutableStateOf("1") }
@@ -58,8 +63,8 @@ private fun QuestionEvidenceSection(exam: ExamRecord, section: EvidenceSection) 
     var reportBooklet by remember { mutableStateOf("") }
     var answerKey by remember { mutableStateOf("") }
     var student by remember { mutableStateOf("") }
-    var keyCandidates by remember { mutableStateOf(emptyList<String>()) }
-    var studentCandidates by remember { mutableStateOf(emptyList<String>()) }
+    val keyCandidates = remember(sharedReport,section) { QuestionEvidenceMatching.candidates(sharedReport.orEmpty(),section.count,false) }
+    val studentCandidates = remember(sharedReport,section) { QuestionEvidenceMatching.candidates(sharedReport.orEmpty(),section.count,true) }
     var crops by remember { mutableStateOf(emptyList<QuestionCrop>()) }
     var saved by remember { mutableStateOf<QuestionEvidence?>(null) }
     var index by remember { mutableIntStateOf(0) }
@@ -73,7 +78,7 @@ private fun QuestionEvidenceSection(exam: ExamRecord, section: EvidenceSection) 
         } catch (e: Exception) { status = e.message ?: "Kayıt okunamadı." }
     }
     val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) { pdf = uri; crops = emptyList(); confirmed = false; index = 0 }
+        if (uri != null) { onPdf(uri); crops = emptyList(); confirmed = false; index = 0 }
     }
     val reportPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -81,9 +86,8 @@ private fun QuestionEvidenceSection(exam: ExamRecord, section: EvidenceSection) 
             scope.launch {
                 try {
                     val report = ExamReportScanner.recognize(context,uri)
-                    keyCandidates = QuestionEvidenceMatching.candidates(report.rawText,section.count,false)
-                    studentCandidates = QuestionEvidenceMatching.candidates(report.rawText,section.count,true)
-                    status = "OCR adayları: " + keyCandidates.size + " anahtar, " + studentCandidates.size + " öğrenci cevap satırı. Doğru satırları seç veya elle düzelt."
+                    onReport(report.rawText)
+                    status = "Karne okundu ve diğer dersler için de hazır. Doğru cevap satırlarını seç veya elle düzelt."
                 } catch(e: Exception) { status = e.message ?: "Karne okunamadı." }
                 finally { working = false }
             }
@@ -152,7 +156,7 @@ private fun QuestionEvidenceSection(exam: ExamRecord, section: EvidenceSection) 
         }
     },enabled=pdf!=null && !working,modifier=Modifier.fillMaxWidth()) { Text("Soruları otomatik kırp") }
     OutlinedButton(onClick={ reportPicker.launch(arrayOf("application/pdf","image/*")) },enabled=!working,
-        modifier=Modifier.fillMaxWidth()) { Text("Karne PDF / fotoğraf oku") }
+        modifier=Modifier.fillMaxWidth()) { Text(if(sharedReport == null) "Karne PDF / fotoğraf oku" else "Karne okundu · değiştir") }
     keyCandidates.forEach { value ->
         TextButton(onClick={answerKey=value;confirmed=false}) { Text("Anahtar adayı: $value",fontSize=11.sp) }
     }
