@@ -69,8 +69,10 @@ object QuestionEvidenceMatching {
             val label = ReportTableParser.normalize(line)
             if (labels.none { label.startsWith(it) }) emptyList() else {
                 val after = line.substringAfter(':',"")
-                listOf(after, lines.getOrNull(i+1).orEmpty()).mapNotNull { normalizeAnswers(it, student) }
-                    .filter { it.length == count }
+                val inline = normalizeAnswers(after, student)?.takeIf { it.length == count }
+                if (inline != null) listOf(inline) else if (after.isBlank()) {
+                    listOfNotNull(normalizeAnswers(lines.getOrNull(i+1).orEmpty(), student)?.takeIf { it.length == count })
+                } else emptyList()
             }
         }.distinct()
     }
