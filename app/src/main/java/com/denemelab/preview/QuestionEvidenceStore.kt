@@ -11,7 +11,7 @@ data class QuestionEvidence(val booklet: String, val rows: List<MatchedQuestion>
 
 object QuestionEvidenceStore {
     private fun manifest(context: Context, exam: ExamRecord, section: EvidenceSection): AtomicFile {
-        require(section.key.matches(Regex("[a-z_]+")))
+        require(section.key.matches(Regex("[a-z0-9_]+")))
         val dir = File(context.filesDir, "question_evidence_index/" + exam.id)
         check(dir.isDirectory || dir.mkdirs())
         return AtomicFile(File(dir, section.key + ".json"))
