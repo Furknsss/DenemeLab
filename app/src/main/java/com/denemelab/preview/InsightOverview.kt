@@ -15,6 +15,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -26,7 +29,7 @@ private val Green = Color(0xFF167447)
 
 @Composable
 fun InsightOverview(exams: List<ExamRecord>, category: String, onCategory: (String)->Unit,
-    onAdd: ()->Unit, reduceMotion: Boolean, onExam: (ExamRecord)->Unit = {}) {
+    onAdd: ()->Unit, reduceMotion: Boolean, onExam: (ExamRecord)->Unit = {}, evidenceRefresh: Boolean = false) {
     val all=exams.toList()
     val scopes=remember(all,category){AnalysisEngine.scopes(all,category)}
     var chosen by remember(category){mutableStateOf<AnalysisScope?>(null)}
@@ -36,7 +39,16 @@ fun InsightOverview(exams: List<ExamRecord>, category: String, onCategory: (Stri
     var showLessons by remember(category) { mutableStateOf(false) }
     var showStrengths by remember(category) { mutableStateOf(false) }
     val selected=chosen?.takeIf { it in scopes } ?: scopes.firstOrNull { s->all.any(s::contains) } ?: scopes.firstOrNull()
-    val report=remember(all,selected,window){selected?.let { NetLossIntelligence.analyze(all,it,window) }}
+    val context=LocalContext.current
+    var enriched by remember(all,selected,window,evidenceRefresh) { mutableStateOf(all) }
+    LaunchedEffect(all,selected,window,evidenceRefresh) {
+        if(evidenceRefresh || selected==null) return@LaunchedEffect
+        enriched=withContext(Dispatchers.IO) {
+            all.filter(selected::contains).sortedWith(compareBy<ExamRecord>{it.examDate}.thenBy{it.createdAt}.thenBy{it.id})
+                .takeLast(window).map { QuestionEvidenceAnalytics.enrich(context,it) }
+        }
+    }
+    val report=remember(enriched,selected,window){selected?.let { NetLossIntelligence.analyze(enriched,it,window) }}
     val recurring=report?.recurring.orEmpty()
     val losses=report?.topics.orEmpty().filter { it.loss>0 }
     val strongest=report?.strengths.orEmpty()
@@ -50,7 +62,7 @@ fun InsightOverview(exams: List<ExamRecord>, category: String, onCategory: (Stri
         Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             scopes.forEach { s->FilterChip(selected==s,{chosen=s},label={Text(if(s.category=="Branş") s.examType+" · "+s.detail else s.label)}) }
         }
-        Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             listOf(3,5,10,30).forEach { n->FilterChip(window==n,{window=n},label={Text("Son "+n)}) }
         }
         if(report==null || report.examCount==0) {
@@ -159,6 +171,7 @@ private fun TopicEvidenceCard(topic:NetLossTopic,onExam:(Long)->Unit,color:Color
         Text(if(topic.strong) topic.observedExams.toString()+" denemede "+topic.observedQuestions+" doğrulanmış soru, kayıp yok"
             else topic.affectedExams.toString()+" denemede · "+topic.wrong+" yanlış · "+topic.blank+" boş",
             color=DlColors.Muted,fontSize=12.sp)
+        if(!topic.strong) Text("Yanlış görülen deneme: "+topic.wrongExams+" · Boş görülen: "+topic.blankExams, fontSize=11.sp,color=DlColors.Muted)
         if(topic.wrongStreak>=2) Text("Son "+topic.wrongStreak+" denemedir bu konudan yanlışın var.",fontWeight=FontWeight.SemiBold,color=Red,fontSize=13.sp)
         if(topic.blankStreak>=2) Text("Son "+topic.blankStreak+" denemedir bu konuyu boş bırakıyorsun.",fontWeight=FontWeight.SemiBold,color=Amber,fontSize=13.sp)
         TopicExamRows(topic,onExam,if(expanded)Int.MAX_VALUE else 3)
