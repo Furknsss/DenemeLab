@@ -426,6 +426,24 @@ fun DenemeLabSettingsDialog(
         }
     }
 
+    val recoveryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            isWorking = true
+            scope.launch {
+                val result = withContext(Dispatchers.IO) {
+                    BackupManager.exportArchiveRecoveryToUri(context, uri)
+                }
+                isWorking = false
+                statusMessage = result.fold(
+                    onSuccess = { "Ham arşiv kurtarma kopyası kaydedildi." },
+                    onFailure = { it.message ?: "Kurtarma kopyası kaydedilemedi." }
+                )
+            }
+        }
+    }
+
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -481,7 +499,7 @@ fun DenemeLabSettingsDialog(
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    "Tüm denemelerini, soru kumbaranı, konu odaklarını ve hedef bilgilerini JSON olarak yedekleyebilir veya başka bir cihaza aktarabilirsin.",
+                    "Deneme ve hedef kayıtlarını JSON olarak aktar. Eski kayıt alanları da korunur. Fotoğraf dosyaları bu JSON yedeğine dahil değildir.",
                     color = Muted,
                     fontSize = 11.sp
                 )
@@ -569,6 +587,21 @@ fun DenemeLabSettingsDialog(
                         )
                     }
                 }
+
+                Surface(
+                    onClick = { recoveryLauncher.launch("denemelab_arsiv_kurtarma.json") },
+                    enabled = !isWorking,
+                    color = Subtle,
+                    shape = RoundedCornerShape(13.dp),
+                    border = BorderStroke(1.dp, Border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Ham arşiv kurtarma kopyası", modifier = Modifier.fillMaxWidth().padding(13.dp),
+                        color = Ink, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center)
+                }
+                Text("Okuma hatasında bile mevcut ve son önceki deneme verisini saklar. Teknik kurtarma içindir; normal yedek olarak içe aktarılamaz.",
+                    color = Muted, fontSize = 11.sp)
 
                 if (!statusMessage.isNullOrBlank()) {
                     Text(
