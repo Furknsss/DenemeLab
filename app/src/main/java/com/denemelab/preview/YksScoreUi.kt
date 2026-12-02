@@ -137,13 +137,20 @@ fun YksScoreSection(
     val matchingTarget = target.scoreType.trim().uppercase(Locale("tr", "TR")) == selectedScoreType
     val validTyt = latestTytExam?.takeIf { it.correct >= 0 && it.wrong >= 0 && it.blank >= 0 && it.correct + it.wrong + it.blank == 120 }
     val validSecond = latestSecondExam?.takeIf { it.correct >= 0 && it.wrong >= 0 && it.blank >= 0 && it.correct + it.wrong + it.blank == 80 }
+    val reference = loadedAtlasNet?.takeIf { matchingTarget && it.programCode == target.programCode }
+    val tytReference = AtlasSubjectComparison.total(reference, "TYT")
+    val secondReference = if (selectedScoreType == "TYT") null else AtlasSubjectComparison.total(reference, selectedScoreType)
+    val subjectDifferences = remember(validTyt, validSecond, reference, selectedScoreType) {
+        AtlasSubjectComparison.compare(validTyt, reference, "TYT") +
+            (if (selectedScoreType == "TYT") emptyList() else AtlasSubjectComparison.compare(validSecond, reference, selectedScoreType))
+    }
     val goalDistance = GoalDistance(
         targetScore = loadedProgram?.current?.baseScore?.takeIf { matchingTarget },
         scoreDelta = null,
         targetRank = loadedProgram?.current?.lastRank?.takeIf { matchingTarget } ?: manualRankInt?.takeIf { matchingTarget && it > 0 },
         rankStatus = "Geçmiş yerleşme verisi · tahmin değil",
-        tytNetDelta = if (matchingTarget) loadedAtlasNet?.tytTotal?.takeIf { it > 0 }?.let { ref -> validTyt?.net?.minus(ref) } else null,
-        aytNetDelta = if (matchingTarget && selectedScoreType != "TYT") loadedAtlasNet?.aytTotal?.takeIf { it > 0 }?.let { ref -> validSecond?.net?.minus(ref) } else null,
+        tytNetDelta = tytReference?.let { ref -> validTyt?.net?.minus(ref) },
+        aytNetDelta = secondReference?.let { ref -> validSecond?.net?.minus(ref) },
         targetObp = loadedAtlasNet?.obp
     )
 
@@ -487,9 +494,9 @@ fun YksScoreSection(
                             GoalMetricBox(
                                 label = "TYT Net Mesafesi",
                                 value = text,
-                                sub = loadedAtlasNet?.tytTotal?.takeIf { it > 0 }
+                                sub = tytReference
                                     ?.let { "Son yerleşen: ${LocalData.net(it)} net" }
-                                    ?: "Puan tabanlı eşik",
+                                    ?: "Eksik referans",
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -500,7 +507,7 @@ fun YksScoreSection(
                             GoalMetricBox(
                                 label = "$secondLabel Net Mesafesi",
                                 value = text,
-                                sub = loadedAtlasNet?.aytTotal?.takeIf { it > 0 }
+                                sub = secondReference
                                     ?.let { "Son yerleşen: ${LocalData.net(it)} net" }
                                     ?: "Puan tabanlı eşik",
                                 modifier = Modifier.weight(1f)
@@ -515,6 +522,30 @@ fun YksScoreSection(
                     onClick = onPickTargetProgram,
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+        }
+        if (reference != null && subjectDifferences.isNotEmpty()) {
+            DlCard(modifier = Modifier.fillMaxWidth()) {
+                Text("Ders bazlı hedef mesafesi", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = DlColors.Ink)
+                Text("${reference.year} YÖK Atlas · Son yerleşen adayın kayıtlı netleri. Eksik dersler için değer üretilmez.",
+                    fontSize = 11.sp, color = DlColors.Muted, lineHeight = 16.sp)
+                Spacer(Modifier.height(12.dp))
+                subjectDifferences.forEach { item ->
+                    HorizontalDivider(color = DlColors.Border)
+                    Row(Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(item.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DlColors.Ink)
+                            Text("Sen: ${LocalData.net(item.actual)} · Referans: ${LocalData.net(item.reference)}",
+                                fontSize = 11.sp, color = DlColors.Muted)
+                        }
+                        Text((if (item.delta > 0) "+" else "") + LocalData.net(item.delta),
+                            fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                            color = if (item.delta >= 0) DlColors.Positive else DlColors.Ink)
+                    }
+                }
+                Text("Geçmiş net farkı bir yerleşme garantisi veya gelecek sıralama tahmini değildir.",
+                    fontSize = 10.sp, color = DlColors.Muted, lineHeight = 15.sp)
             }
         }
     }
