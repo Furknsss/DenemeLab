@@ -34,7 +34,9 @@ object ExamArchiveIntegrity {
         if (!row.has(key) || row.isNull(key)) count == 0 else row.getJSONArray(key).length() == count
 
     fun canWrite(records: List<ExamRecord>): Boolean = runCatching {
+        val encoded = ExamJsonCodec.encode(records)
         records.map { it.id }.distinct().size == records.size &&
-            isComplete(ExamJsonCodec.encode(records))
+            isComplete(encoded) &&
+            ExamJsonCodec.decode(encoded).sortedBy { it.id } == records.sortedBy { it.id }
     }.getOrDefault(false)
 }
