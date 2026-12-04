@@ -11,6 +11,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +30,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
@@ -101,13 +105,18 @@ fun ExamEntryV3(
     var reportError by remember { mutableStateOf<String?>(null) }
     var readingReport by remember { mutableStateOf(false) }
     var reviewedReport by remember { mutableStateOf(false) }
+    var saveSubjectScoresOnly by remember { mutableStateOf(false) }
+    var showMissingByCourse by remember { mutableStateOf(false) }
     val verifiedKeys = remember { mutableStateMapOf<String, Boolean>() }
     val issueItems = remember { mutableStateListOf<ExamTopicIssue>() }
     val successItems = remember { mutableStateListOf<TopicOutcome>() }
     var editingIssue by remember { mutableStateOf<Pair<String,String>?>(null) }
     var showPhotoTopicReview by remember { mutableStateOf(false) }
-    val reportPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    var retryScanId by remember { mutableIntStateOf(0) }
+    val pickReport: (Uri?) -> Unit = { uri ->
         if (uri != null) {
+            // GetContent photo providers do not promise persistable grants.
+            // Copy to cache immediately; permission persistence is best effort.
             runCatching {
                 context.contentResolver.takePersistableUriPermission(
                     uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -115,6 +124,7 @@ fun ExamEntryV3(
             reportResult = null
             reportError = null
             reviewedReport = false
+            saveSubjectScoresOnly = false
             verifiedKeys.clear()
             issueItems.clear()
             successItems.clear()
@@ -123,6 +133,10 @@ fun ExamEntryV3(
             reportSelectionId += 1
         }
     }
+    val imagePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(), onResult = pickReport)
+    val pdfPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(), onResult = pickReport)
     LaunchedEffect(reportSelectionId) {
         val selected = pendingReportUri ?: return@LaunchedEffect
         preparingReport = true
@@ -147,7 +161,7 @@ fun ExamEntryV3(
     }
 
     val numbers = remember { mutableStateMapOf<String, Pair<Int, Int>>() }
-    LaunchedEffect(resultsImage) {
+    LaunchedEffect(resultsImage, retryScanId) {
         val uri = resultsImage ?: return@LaunchedEffect
         if (selectedMethod != "Fotoğraf ile Ekle") return@LaunchedEffect
         readingReport = true
@@ -155,7 +169,15 @@ fun ExamEntryV3(
         try {
             val parsed = ExamReportScanner.recognize(context, uri)
             reportResult = parsed
-            // Only the TYT type is supported by this published report parser.
+            saveSubjectScoresOnly = false
+            // This parser has verified TYT templates. Never silently score
+            // an AYT report using the TYT 120-question model.
+            if (Regex("\\bAYT\\b", RegexOption.IGNORE_CASE).containsMatchIn(parsed.rawText) &&
+                !Regex("\\bTYT\\b", RegexOption.IGNORE_CASE).containsMatchIn(parsed.rawText)) {
+                throw java.io.IOException(
+                    "Bu belge AYT karnesi olabilir. AYT için Manuel Ekle'yi kullan; " +
+                        "bu OCR modeli yalnızca TYT alt derslerini doğrulayabiliyor.")
+            }
             examType = "TYT"
             examCategory = "Genel"
             numbers.clear()
@@ -201,11 +223,16 @@ fun ExamEntryV3(
     val successEvidenceValid = TopicAnalyticsV3.validOutcomes(
         successItems.toList(), if (examCategory == "Genel") parts else emptyList()
     )
-    val photoReady = reportResult != null && !readingReport && reviewedReport &&
-        examType == "TYT" && examCategory == "Genel" &&
-        templates.all { verifiedKeys[it.key] == true } && successEvidenceValid
+    // A partial OCR report is NOT evidence of success in unseen questions.
+    val coverage = ReportCoverage.inspect(parts, successItems.toList())
+    val photoReady = reportResult != null && !readingReport && !preparingReport &&
+        reviewedReport && examType == "TYT" && examCategory == "Genel" &&
+        templates.all { verifiedKeys[it.key] == true } &&
+        (saveSubjectScoresOnly || (coverage.complete && successEvidenceValid))
     val saveEnabled = examName.isNotBlank() &&
-        publisherName.isNotBlank() && !isSaving && issueError == null &&
+        publisherName.isNotBlank() && !isSaving &&
+        (issueError == null ||
+            (selectedMethod == "Fotoğraf ile Ekle" && saveSubjectScoresOnly)) &&
         (if (examCategory == "Genel") generalOk else branchOk) &&
         (selectedMethod == "Manuel Ekle" || photoReady)
 
@@ -370,9 +397,11 @@ fun ExamEntryV3(
                     }
                     Spacer(Modifier.height(22.dp))
                     if (selectedMethod == "Fotoğraf ile Ekle") {
-                        PhotoImportPanel(resultsImage) {
-                            reportPicker.launch(arrayOf("image/*", "application/pdf"))
-                        }
+                        PhotoImportPanel(
+                            resultsImage,
+                            onPickPhoto = { imagePicker.launch("image/*") },
+                            onPickPdf = { pdfPicker.launch(arrayOf("application/pdf")) }
+                        )
                         Spacer(Modifier.height(13.dp))
                         if (preparingReport || readingReport) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -385,8 +414,18 @@ fun ExamEntryV3(
                         if (reportError != null) {
                             Text("Belge okuma sorunu: " + reportError,
                                 color = Color(0xFFB42318), fontSize = 12.sp)
-                            Text("Dosya telefonda açılabiliyorsa orijinal PDF/JPG/PNG olarak kaydedip tekrar seç. Okunamayan rakamlar otomatik kaydedilmez.",
+                            Text("Okuma hatası oluştu; mevcut denemelerin etkilenmedi. Belgeyi yeniden seçebilir veya elle doldurabilirsin.",
                                 color = Muted, fontSize = 11.sp)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (resultsImage != null) TextButton(
+                                    onClick = { reportError = null; retryScanId += 1 }
+                                ) { Text("Yeniden tara", color = Black) }
+                                TextButton(onClick = {
+                                    selectedMethod = "Manuel Ekle"
+                                    reportResult = null
+                                    verifiedKeys.clear()
+                                }) { Text("Elle gir", color = Black) }
+                            }
                         }
                         reportResult?.let { report ->
                             Text("${report.foundCount}/10 ders algılandı",
@@ -396,17 +435,29 @@ fun ExamEntryV3(
                             }
                             Spacer(Modifier.height(7.dp))
                             Text(
-                                "${successItems.size} kazanım · ${successItems.sumOf { it.questions }} sorunun D/Y/Boş ayrımı okundu",
+                                "${successItems.size} kazanım · ${coverage.observed}/${coverage.total} soru konu bazında doğrulandı",
                                 color = Black, fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
-                            if (report.detectedTopicRows > successItems.size)
-                                Text(
-                                    "${report.detectedTopicRows - successItems.size} konu satırı belirsiz; kontrol edip gerekirse ekle.",
-                                    color = Color(0xFFB42318), fontSize = 11.sp
-                                )
-                            if (!successEvidenceValid) Text(
-                                "Konu sayıları ders toplamlarıyla uyuşmuyor. Kaydetmeden önce düzelt.",
+                            if (!coverage.complete) {
+                                Text("${coverage.missing} sorunun konu dağılımı henüz doğrulanmadı. " +
+                                        "Bu soruların doğru olduğu varsayılmaz.",
+                                    color = Color(0xFFB42318), fontSize = 12.sp)
+                                TextButton(onClick = { showMissingByCourse = !showMissingByCourse }) {
+                                    Text(if (showMissingByCourse) "Ders dökümünü gizle" else
+                                        "Eksik konu dağılımını derslere göre göster",
+                                        color = Black, fontSize = 12.sp)
+                                }
+                                if (showMissingByCourse) coverage.incompleteCourses.forEach { course ->
+                                    Text("${course.name}: ${course.observed}/${course.total} soru · " +
+                                            "${course.missing} soru doğrulanmadı" +
+                                            (if (course.valid) "" else " · Tutarsız sayılar"),
+                                        color = if (course.valid) Muted else Color(0xFFB42318),
+                                        fontSize = 11.sp)
+                                }
+                            }
+                            if (!coverage.valid || !successEvidenceValid) Text(
+                                "Konu D/Y/Boş toplamları derslerle çelişiyor. Önce düzelt.",
                                 color = Color(0xFFB42318), fontSize = 11.sp)
                             Spacer(Modifier.height(9.dp))
                             Surface(
@@ -422,8 +473,26 @@ fun ExamEntryV3(
                                 )
                             }
                             Spacer(Modifier.height(6.dp))
-                            Text("OCR sonucu kesin kabul edilmez. Konu sayıları ve dersler tutarlı olmalı.",
+                            Text("Konu sonuçları ancak bütün derslerin D/Y/Boş toplamıyla eşleşirse analizlere eklenir.",
                                 color = Muted, fontSize = 11.sp)
+                            if (!coverage.complete) {
+                                Spacer(Modifier.height(8.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Checkbox(checked = saveSubjectScoresOnly,
+                                        onCheckedChange = {
+                                            saveSubjectScoresOnly = it
+                                            reviewedReport = false
+                                        },
+                                        colors = CheckboxDefaults.colors(checkedColor = Black))
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Yalnızca ders sonuçlarını kaydet",
+                                            color = Black, fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold)
+                                        Text("Eksik konu verisini analizlere ekleme; yalnızca kontrol ettiğim netleri kaydet.",
+                                            color = Muted, fontSize = 11.sp)
+                                    }
+                                }
+                            }
                         }
                         Spacer(Modifier.height(16.dp))
                     }
@@ -538,7 +607,9 @@ fun ExamEntryV3(
                             Checkbox(checked = reviewedReport,
                                 onCheckedChange = { reviewedReport = it },
                                 colors = CheckboxDefaults.colors(checkedColor = Black))
-                            Text("Belge sonuçlarını ve konu detaylarını kontrol ettim",
+                            Text(if (selectedMethod == "Fotoğraf ile Ekle" && saveSubjectScoresOnly)
+                                "Ders sonuçlarını belgeyle karşılaştırıp doğruladım"
+                                else "Belge sonuçlarını ve konu detaylarını kontrol ettim",
                                 color = Black, fontSize = 12.sp, lineHeight = 17.sp,
                                 modifier = Modifier.weight(1f))
                         }
@@ -589,11 +660,16 @@ fun ExamEntryV3(
                                 parts = if (examCategory == "Genel") parts else emptyList(),
                                 publisher = publisherName.trim(), examDate = examDate, mood = mood,
                                 difficulty = difficulty,
-                                topicIssues = issueItems.toList(),
+                                topicIssues = if (selectedMethod == "Fotoğraf ile Ekle" &&
+                                    saveSubjectScoresOnly) emptyList() else issueItems.toList(),
                                 topicOutcomes = if (selectedMethod == "Fotoğraf ile Ekle" &&
+                                    !saveSubjectScoresOnly && coverage.complete &&
                                     successEvidenceValid) successItems.toList() else emptyList(),
-                                source = if (selectedMethod == "Fotoğraf ile Ekle") "Belge OCR + kullanıcı onayı"
-                                    else "Manuel"
+                                source = when {
+                                    selectedMethod == "Manuel Ekle" -> "Manuel"
+                                    saveSubjectScoresOnly -> "Belge OCR · yalnız doğrulanan ders sonuçları"
+                                    else -> "Belge OCR + tam konu doğrulaması"
+                                }
                             )
                             onSave(ExamEntrySubmission(exam, null))
                         },
@@ -632,6 +708,7 @@ fun ExamEntryV3(
                     ))
                 }
                 reviewedReport = false
+                saveSubjectScoresOnly = false
             }
         )
     }
@@ -710,7 +787,11 @@ private fun ScoreSliderRow(
 }
 
 @Composable
-private fun PhotoImportPanel(photo: Uri?, onPick: () -> Unit) {
+private fun PhotoImportPanel(
+    photo: Uri?,
+    onPickPhoto: () -> Unit,
+    onPickPdf: () -> Unit
+) {
     Surface(
         color = Soft, shape = RoundedCornerShape(22.dp),
         modifier = Modifier.fillMaxWidth()
@@ -726,27 +807,123 @@ private fun PhotoImportPanel(photo: Uri?, onPick: () -> Unit) {
             if (photo != null) {
                 Spacer(Modifier.height(12.dp))
                 val resolver = LocalContext.current.contentResolver
-                val isPdf = resolver.getType(photo)?.contains("pdf", ignoreCase = true) == true ||
+                val isPdf = photo.path?.let { path ->
+                    ReportDocumentSource.isPdf(File(path))
+                } == true || resolver.getType(photo)?.contains("pdf", ignoreCase = true) == true ||
                     photo.lastPathSegment?.endsWith(".pdf", ignoreCase = true) == true
                 if (isPdf) {
                     Text("PDF belge seçildi · yüksek çözünürlüklü tarama",
                         color = Black, fontSize = 12.sp,
                         textAlign = TextAlign.Center)
                 } else {
-                    AsyncImage(model = photo, contentDescription = "Seçilen sonuç belgesi",
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 180.dp),
-                        contentScale = ContentScale.Fit)
+                    var previewFailed by remember(photo) { mutableStateOf(false) }
+                    var showZoom by remember(photo) { mutableStateOf(false) }
+                    AsyncImage(
+                        model = photo,
+                        contentDescription = "Belgeyi büyütmek için dokun",
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 220.dp)
+                            .clickable { showZoom = true },
+                        contentScale = ContentScale.Fit,
+                        onError = { previewFailed = true },
+                        onSuccess = { previewFailed = false }
+                    )
+                    TextButton(onClick = { showZoom = true }) {
+                        Text("Belgeyi büyüt ve kontrol et", color = Black, fontSize = 12.sp)
+                    }
+                    if (showZoom) {
+                        Dialog(
+                            onDismissRequest = { showZoom = false },
+                            properties = DialogProperties(usePlatformDefaultWidth = false)
+                        ) {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(.99f).fillMaxHeight(.94f),
+                                color = Color.White,
+                                shape = RoundedCornerShape(17.dp)
+                            ) {
+                                Column {
+                                    Row(Modifier.fillMaxWidth().padding(10.dp),
+                                        verticalAlignment = Alignment.CenterVertically) {
+                                        Text("Orijinal belge", color = Black,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.weight(1f))
+                                        IconButton(onClick = { showZoom = false }) {
+                                            Icon(Icons.Rounded.Close, "Kapat", tint = Black)
+                                        }
+                                    }
+                                    var scale by remember(photo) { mutableFloatStateOf(1f) }
+                                    var offset by remember(photo) { mutableStateOf(Offset.Zero) }
+                                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                                        AsyncImage(
+                                            model = photo,
+                                            contentDescription = "Yakınlaştırılabilir karne görseli",
+                                            modifier = Modifier.fillMaxSize()
+                                                .pointerInput(photo) {
+                                                    detectTransformGestures { _, pan, zoom, _ ->
+                                                        scale = (scale * zoom).coerceIn(1f, 6f)
+                                                        offset = if (scale > 1f)
+                                                            Offset(offset.x + pan.x, offset.y + pan.y)
+                                                        else Offset.Zero
+                                                    }
+                                                }
+                                                .graphicsLayer {
+                                                    scaleX = scale
+                                                    scaleY = scale
+                                                    translationX = offset.x
+                                                    translationY = offset.y
+                                                },
+                                            contentScale = ContentScale.Fit
+                                        )
+                                    }
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(11.dp),
+                                        horizontalArrangement = Arrangement.SpaceEvenly
+                                    ) {
+                                        TextButton(onClick = {
+                                            scale = (scale - .5f).coerceAtLeast(1f)
+                                            if (scale == 1f) offset = Offset.Zero
+                                        }) { Text("−", color = Black, fontSize = 21.sp) }
+                                        Text("${(scale * 100).toInt()}%",
+                                            modifier = Modifier.align(Alignment.CenterVertically),
+                                            color = Muted)
+                                        TextButton(onClick = {
+                                            scale = (scale + .5f).coerceAtMost(6f)
+                                        }) { Text("+", color = Black, fontSize = 21.sp) }
+                                        TextButton(onClick = {
+                                            scale = 1f
+                                            offset = Offset.Zero
+                                        }) { Text("Sıfırla", color = Black) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (previewFailed) {
+                        Text("Küçük önizleme gösterilemedi; belge taraması ayrı çalışır.",
+                            color = Muted, fontSize = 11.sp)
+                    }
                 }
             }
             Spacer(Modifier.height(13.dp))
-            Surface(onClick = onPick, shape = RoundedCornerShape(14.dp), color = Paper,
-                border = BorderStroke(1.dp, Hairline)) {
-                Row(Modifier.padding(horizontal = 19.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.AddAPhoto, null, tint = Black, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (photo == null) "Fotoğraf seç" else "Fotoğrafı değiştir",
-                        color = Black, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(onClick = onPickPhoto, shape = RoundedCornerShape(14.dp), color = Paper,
+                    border = BorderStroke(1.dp, Hairline), modifier = Modifier.weight(1f)) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center) {
+                        Icon(Icons.Rounded.AddAPhoto, null, tint = Black, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(7.dp))
+                        Text("Fotoğraf", color = Black, fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Surface(onClick = onPickPdf, shape = RoundedCornerShape(14.dp), color = Paper,
+                    border = BorderStroke(1.dp, Hairline), modifier = Modifier.weight(1f)) {
+                    Row(Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center) {
+                        Text("PDF belge", color = Black, fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
         }
