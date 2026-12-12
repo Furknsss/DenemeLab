@@ -2,7 +2,7 @@ name: DenemeLab X device verification
 
 on:
   push:
-    branches: [feature/denemelab-x-analytics-core]
+    branches: [feature/denemelab-x-analytics-core, fix/ocr-import-hardening-20261212]
   workflow_dispatch:
 
 permissions:

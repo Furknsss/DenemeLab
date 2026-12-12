@@ -14,6 +14,7 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.TextRecognizer
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -38,7 +39,8 @@ data class ReportResult(
     val detectedExamType: String = "TYT",
     val detectedTrack: String = "",
     val detectedPublisher: String = "",
-    val conflictingSubjectKeys: Set<String> = emptySet()
+    val conflictingSubjectKeys: Set<String> = emptySet(),
+    val conflictingTopicIdentities: Set<String> = emptySet()
 ) {
     val foundCount: Int get() = counts.size
 }
@@ -169,6 +171,10 @@ object ExamReportScanner {
 
     /** Merge only independent agreeing readings, never choose conflicting counts by OCR length. */
     fun reconcilePasses(original: ReportResult, alternative: ReportResult): ReportResult {
+        // A textless first pass has no meaningful schema; allow the useful pass to supply it.
+        if (original.foundCount == 0 && original.conflictingSubjectKeys.isEmpty() && original.rawText.isBlank() && alternative.foundCount > 0) {
+            return alternative.copy(warnings = (alternative.warnings + "İlk OCR geçişinde yazı bulunamadı; ikinci okuma kullanıldı.").distinct())
+        }
         if (original.detectedExamType != alternative.detectedExamType ||
             (original.detectedTrack.isNotBlank() && alternative.detectedTrack.isNotBlank() &&
                 original.detectedTrack != alternative.detectedTrack)) {
@@ -191,9 +197,11 @@ object ExamReportScanner {
         val templates = if (original.detectedExamType=="TYT" && counts.keys.any { it in groupKeys })
             ExamStructure.tyt else ExamStructure.subjectsForEntry(original.detectedExamType,original.detectedTrack.ifBlank { alternative.detectedTrack })
         val parts=templates.mapNotNull { t -> counts[t.key]?.let { SubjectScore(t.key,t.title,t.questions,it.first,it.second) } }
+        val topicConflicts = (original.conflictingTopicIdentities + alternative.conflictingTopicIdentities).toMutableSet()
         val outcomes = (original.outcomes+alternative.outcomes)
-            .groupBy { TopicAnalyticsV3.identity(it.lessonKey,it.topic) }.values.mapNotNull { candidates ->
-                if(candidates.map { Triple(it.correct,it.wrong,it.blank) }.distinct().size==1) candidates.first() else null
+            .groupBy { TopicAnalyticsV3.identity(it.lessonKey,it.topic) }.mapNotNull { (identity, candidates) ->
+                if (candidates.map { Triple(it.correct,it.wrong,it.blank) }.distinct().size > 1) topicConflicts.add(identity)
+                if (identity in topicConflicts) null else candidates.first()
             }
         val valid = TopicAnalyticsV3.filterValidOutcomesPerLesson(outcomes,parts)
         val issues=valid.flatMap { o -> buildList {
@@ -208,11 +216,12 @@ object ExamReportScanner {
             val unknownBlank=parts.sumOf { it.blank }-issues.filter { it.kind=="Boş" }.sumOf { it.count }
             if(unknownWrong>0 || unknownBlank>0) add("Konu etiketi eksik: "+unknownWrong+" yanlış, "+unknownBlank+" boş. Belgeden doğrula.")
             if(valid.size<outcomes.size) add("Bazı konu toplamları ders toplamlarıyla uyuşmadı.")
+            if(topicConflicts.isNotEmpty()) add("Çelişen konu satırları doğrulanmadan analiz verisine eklenmedi.")
         }
         return original.copy(counts=counts,topics=issues,outcomes=valid,warnings=(original.warnings+alternative.warnings+warnings).distinct(),
             title=original.title.ifBlank { alternative.title },detectedTrack=original.detectedTrack.ifBlank { alternative.detectedTrack },
             detectedPublisher=original.detectedPublisher.ifBlank { alternative.detectedPublisher },
-            conflictingSubjectKeys=conflicts.toSet())
+            conflictingSubjectKeys=conflicts.toSet(), conflictingTopicIdentities=topicConflicts.toSet())
     }
 
     private suspend fun parseEnhanced(recognizer: TextRecognizer, bitmap: Bitmap, original: ReportResult): ReportResult {
@@ -240,7 +249,22 @@ object ExamReportScanner {
             try {
                 val text = processImage(recognizer, InputImage.fromBitmap(bitmap, 0))
                 val original=ReportTableParser.parse(text.text, extractWords(text, yOffset = 0f), bitmap.width)
-                parseEnhanced(recognizer,bitmap,original)
+                val first = parseEnhanced(recognizer,bitmap,original)
+                if (first.foundCount > 0 || first.conflictingSubjectKeys.isNotEmpty()) return@withContext first
+                // Missing EXIF or a sideways scan: try bounded alternate orientations only when no scores were found.
+                var best = first
+                for (angle in listOf(90f, 270f, 180f)) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, Matrix().apply { setRotate(angle) }, true)
+                    val candidate = try {
+                        val rotatedText = processImage(recognizer, InputImage.fromBitmap(rotated, 0))
+                        val parsed = ReportTableParser.parse(rotatedText.text, extractWords(rotatedText, 0f), rotated.width)
+                        if (parsed.foundCount > 0) parseEnhanced(recognizer, rotated, parsed) else parsed
+                    } finally { if (rotated !== bitmap) rotated.recycle() }
+                    if (candidate.foundCount > best.foundCount) best = candidate
+                    if (best.foundCount > 0) break
+                }
+                if (best.foundCount > 0) best.copy(warnings = (best.warnings + "Belge yönü otomatik düzeltildi; sonuçları kontrol et.").distinct()) else best
             } finally {
                 recognizer.close()
             }
@@ -620,6 +644,7 @@ object ReportTableParser {
         // Only keep non-overlapping topic observations which can fit inside
         // the verified subject totals. Unknown OCR rows are not proof of success.
         val acceptedOutcomes = mutableListOf<TopicOutcome>()
+        val conflictingTopicIdentities = mutableSetOf<String>()
         for ((key, candidates) in outcomeCandidates.groupBy { it.lessonKey }) {
             val totals = counts[key] ?: continue
             val alias = activeAliases.firstOrNull { it.key == key } ?: continue
@@ -629,6 +654,7 @@ object ReportTableParser {
             val seen = mutableSetOf<String>()
             val contradictory = candidates.groupBy { TopicAnalyticsV3.identity(key, it.topic) }
                 .filterValues { rows -> rows.map { Triple(it.correct, it.wrong, it.blank) }.distinct().size > 1 }.keys
+            conflictingTopicIdentities.addAll(contradictory)
             for (candidate in candidates) {
                 val normalized = TopicAnalyticsV3.identity(key, candidate.topic)
                 if (normalized in contradictory) continue
@@ -662,7 +688,8 @@ object ReportTableParser {
             detectedExamType = detectedExamType,
             detectedTrack = detectedTrack,
             detectedPublisher = detectedPublisher,
-            conflictingSubjectKeys = conflicts.toSet()
+            conflictingSubjectKeys = conflicts.toSet(),
+            conflictingTopicIdentities = conflictingTopicIdentities.toSet()
         )
     }
 

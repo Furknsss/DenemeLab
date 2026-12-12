@@ -379,7 +379,8 @@ fun ExamEntryV3(
             }
             reportResult = parsed
             if (parsed.foundCount == 0) {
-                reportError = "Güvenilir ders satırı bulunamadı. Daha net fotoğraf seç veya mevcut değerleri tek tek doğrula."
+                reportError = "Güvenilir ders satırı bulunamadı. Daha net fotoğraf seç veya manuel eklemeye dön. Mevcut taslak korundu."
+                reportResult = null
                 return@LaunchedEffect
             }
             val detectedType = parsed.detectedExamType.ifBlank { "TYT" }

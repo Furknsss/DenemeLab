@@ -30,4 +30,20 @@ class OcrHardeningRegressionTest {
         assertTrue(r.outcomes.none { it.topic == "Paragraf" })
         assertTrue(r.topics.none { it.topic == "Paragraf" })
     }
+
+    @Test fun secondPassCannotResurrectContradictoryTopic() {
+        val first = ReportTableParser.parse("TYT Deneme\nTürkçe 40 30 5\nTürkçe\nParagraf 4 2 1 50\nParagraf 4 1 2 25")
+        val second = ReportTableParser.parse("TYT Deneme\nTürkçe 40 30 5\nTürkçe\nParagraf 4 2 1 50")
+        val r = ExamReportScanner.reconcilePasses(first, second)
+        assertTrue(r.outcomes.none { it.topic == "Paragraf" })
+        assertTrue(r.topics.none { it.topic == "Paragraf" })
+    }
+
+    @Test fun emptyFirstPassDoesNotOverrideRealAytSchema() {
+        val first = ReportTableParser.parse("")
+        val second = ReportTableParser.parse("AYT SAYISAL Deneme\nFizik 14 10 2")
+        val r = ExamReportScanner.reconcilePasses(first, second)
+        assertEquals("AYT", r.detectedExamType)
+        assertEquals(10 to 2, r.counts["ayt_fiz"])
+    }
 }
