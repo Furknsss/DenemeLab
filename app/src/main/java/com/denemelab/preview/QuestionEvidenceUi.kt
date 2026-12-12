@@ -23,15 +23,17 @@ import java.io.File
 
 @Composable
 fun QuestionEvidencePanel(exam: ExamRecord) {
+    val dl = LocalLegacyTones.current
+
     val sections = remember(exam) { QuestionEvidenceMatching.sections(exam) }
     var expanded by remember(exam.id) { mutableStateOf(false) }
     var sharedPdf by remember(exam.id) { mutableStateOf<Uri?>(null) }
     var sharedReport by remember(exam.id) { mutableStateOf<String?>(null) }
     DlCard(modifier = Modifier.fillMaxWidth()) {
-        Text("Soru röntgeni", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = DlColors.Ink)
-        Text("Kitapçık ve karne · Gerçek soru düzeyinde analiz", fontSize = 12.sp, color = DlColors.Muted)
+        Text("Soru röntgeni", fontSize = 17.sp, fontWeight = FontWeight.Bold, color = dl.Ink)
+        Text("Kitapçık ve karne · Gerçek soru düzeyinde analiz", fontSize = 12.sp, color = dl.Muted)
         if (sections.isEmpty()) {
-            Text("Önce denemenin ders bazlı doğru, yanlış ve boş bilgilerini tamamla.", fontSize = 12.sp, color = DlColors.Muted)
+            Text("Önce denemenin ders bazlı doğru, yanlış ve boş bilgilerini tamamla.", fontSize = 12.sp, color = dl.Muted)
         } else {
             TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "Kapat" else "Kitapçık ve karneyi eşleştir") }
             if (expanded) {
@@ -53,6 +55,8 @@ fun QuestionEvidencePanel(exam: ExamRecord) {
 @Composable
 private fun QuestionEvidenceSection(exam: ExamRecord, section: EvidenceSection,
     pdf: Uri?, onPdf: (Uri) -> Unit, sharedReport: String?, onReport: (String) -> Unit) {
+    val dl = LocalLegacyTones.current
+
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var firstPage by remember { mutableStateOf("1") }
@@ -95,7 +99,7 @@ private fun QuestionEvidenceSection(exam: ExamRecord, section: EvidenceSection,
     }
     Text(section.title + " · " + section.count + " soru", fontWeight = FontWeight.SemiBold)
     Text("Karnede " + section.correct + " D · " + section.wrong + " Y · " +
-        (section.count-section.correct-section.wrong) + " B", fontSize = 12.sp, color = DlColors.Muted)
+        (section.count-section.correct-section.wrong) + " B", fontSize = 12.sp, color = dl.Muted)
     saved?.let { evidence ->
         HorizontalDivider()
         Text("Kayıtlı soru analizi · Kitapçık " + evidence.booklet, fontWeight = FontWeight.Bold)
@@ -109,7 +113,7 @@ private fun QuestionEvidenceSection(exam: ExamRecord, section: EvidenceSection,
             val wrong = rows.count { it.answer.outcome=="Yanlış" }
             val blank = rows.count { it.answer.outcome=="Boş" }
             Text(topic + " · " + rows.size + " soru · " + wrong + " Y / " + blank + " B",
-                fontSize=11.sp,color=DlColors.Muted)
+                fontSize=11.sp,color=dl.Muted)
         }
         val visible = evidence.rows.filter { filter == "Tümü" || it.answer.outcome == filter }
         if (visible.isNotEmpty()) {
@@ -123,13 +127,13 @@ private fun QuestionEvidenceSection(exam: ExamRecord, section: EvidenceSection,
             AsyncImage(model = File(row.crop.image), contentDescription = "Soru " + row.crop.number,
                 modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp),contentScale = ContentScale.Fit)
             Text(listOf(row.crop.topic.ifBlank { "Konu belirtilmedi" },row.crop.subtopic).filter { it.isNotBlank() }.joinToString(" · "),
-                color = DlColors.Muted, fontSize = 12.sp)
+                color = dl.Muted, fontSize = 12.sp)
         } else Text("Bu filtreye uygun soru yok.")
     }
     HorizontalDivider()
     Text("Yeni eşleştirme", fontWeight = FontWeight.Bold)
     Text("PDF'de dersin sayfalarını, soru başlangıç numarasını ve sütun sayısını seç. Karne ile aynı kitapçığı kullandığını kontrol et.",
-        color = DlColors.Muted, fontSize = 12.sp)
+        color = dl.Muted, fontSize = 12.sp)
     OutlinedButton(onClick = { pdfPicker.launch(arrayOf("application/pdf")) }, enabled = !working,
         modifier = Modifier.fillMaxWidth()) { Text(if (pdf == null) "Deneme kitapçığı PDF seç" else "Kitapçık seçildi · değiştir") }
     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -169,7 +173,7 @@ private fun QuestionEvidenceSection(exam: ExamRecord, section: EvidenceSection,
         runCatching { QuestionEvidenceMatching.match(section,firstNumber.toInt(),answerKey,student) }
     }
     Text(if(matching.isSuccess) "Cevap sayısı ve karne toplamı uyumlu." else matching.exceptionOrNull()?.message.orEmpty(),
-        fontSize=12.sp,color=if(matching.isSuccess) DlColors.Positive else DlColors.Muted)
+        fontSize=12.sp,color=if(matching.isSuccess) dl.Positive else dl.Muted)
     if(crops.isNotEmpty()) {
         val position=index.coerceIn(0,crops.lastIndex)
         val crop=crops[position]
@@ -182,7 +186,7 @@ private fun QuestionEvidenceSection(exam: ExamRecord, section: EvidenceSection,
         }
         val suggestions = remember(crop.text,section) { QuestionEvidenceMatching.topicCandidates(section,crop.text) }
         if (suggestions.isNotEmpty()) {
-            Text("OCR konu adayları · doğrulamak için seç", fontSize=11.sp,color=DlColors.Muted)
+            Text("OCR konu adayları · doğrulamak için seç", fontSize=11.sp,color=dl.Muted)
             Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 suggestions.forEach { topic ->
                     FilterChip(crop.topic==topic,{
@@ -213,5 +217,5 @@ private fun QuestionEvidenceSection(exam: ExamRecord, section: EvidenceSection,
         booklet.isNotBlank() && booklet.trim().equals(reportBooklet.trim(),ignoreCase=true),
         modifier=Modifier.fillMaxWidth()){Text("Doğrulanan soruları kaydet")}
     if(working) LinearProgressIndicator(Modifier.fillMaxWidth())
-    if(status.isNotBlank()) Text(status,fontSize=12.sp,color=DlColors.Ink)
+    if(status.isNotBlank()) Text(status,fontSize=12.sp,color=dl.Ink)
 }

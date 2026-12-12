@@ -108,6 +108,8 @@ fun QuestionBankScreen(
     onDelete: (QuestionRecord) -> Unit = {},
     onAttempt: (QuestionRecord, Boolean) -> Unit
 ) {
+    val dl = LocalLegacyTones.current
+
     val context = LocalContext.current
     val nowMillis = System.currentTimeMillis()
     val dueList = remember(questions, nowMillis) { SpacedRepetition.dueQueue(questions, nowMillis) }
@@ -342,13 +344,13 @@ fun QuestionBankScreen(
                 Text(
                     text = "Soruyu Sil",
                     fontWeight = FontWeight.Bold,
-                    color = DlColors.Ink
+                    color = dl.Ink
                 )
             },
             text = {
                 Text(
                     text = "\"${targetQuestion.title}\" sorusunu ve bağlı fotoğraflarını kumbaradan silmek istediğine emin misin?",
-                    color = DlColors.Body,
+                    color = dl.Body,
                     fontSize = 13.sp
                 )
             },
@@ -361,15 +363,15 @@ fun QuestionBankScreen(
                         pendingDelete = null
                     }
                 ) {
-                    Text("Sil", color = DlColors.Negative, fontWeight = FontWeight.Bold)
+                    Text("Sil", color = dl.Negative, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingDelete = null }) {
-                    Text("Vazgeç", color = DlColors.Muted)
+                    Text("Vazgeç", color = dl.Muted)
                 }
             },
-            containerColor = DlColors.Surface
+            containerColor = dl.Surface
         )
     }
 }
@@ -423,6 +425,8 @@ private fun QuestionCardItem(
     onEdit: () -> Unit,
     onDeleteRequest: () -> Unit
 ) {
+    val dl = LocalLegacyTones.current
+
     val hasSolutionContent = solutionFile != null || question.note.isNotBlank()
 
     DlCard(modifier = Modifier.fillMaxWidth()) {
@@ -440,32 +444,32 @@ private fun QuestionCardItem(
             ) {
                 DlBadge(
                     text = question.subject.ifBlank { "Ders" },
-                    containerColor = DlColors.Ink,
-                    contentColor = Color.White
+                    containerColor = dl.Ink,
+                    contentColor = dl.OnInk
                 )
                 if (question.topic.isNotBlank()) {
                     DlBadge(
                         text = question.topic,
-                        containerColor = DlColors.Subtle,
-                        contentColor = DlColors.Body
+                        containerColor = dl.Subtle,
+                        contentColor = dl.Body
                     )
                 }
                 DlBadge(
                     text = question.outcome.ifBlank { "Yanlış" },
-                    containerColor = if (question.outcome == "Boş") DlColors.WarningTint else DlColors.NegativeTint,
-                    contentColor = if (question.outcome == "Boş") DlColors.Warning else DlColors.Negative
+                    containerColor = if (question.outcome == "Boş") dl.WarningTint else dl.NegativeTint,
+                    contentColor = if (question.outcome == "Boş") dl.Warning else dl.Negative
                 )
                 DlBadge(
                     text = SpacedRepetition.stageLabel(question),
                     containerColor = when {
-                        question.completed -> DlColors.PositiveTint
-                        isDue -> DlColors.WarningTint
-                        else -> DlColors.Subtle
+                        question.completed -> dl.PositiveTint
+                        isDue -> dl.WarningTint
+                        else -> dl.Subtle
                     },
                     contentColor = when {
-                        question.completed -> DlColors.Positive
-                        isDue -> DlColors.Warning
-                        else -> DlColors.Ink
+                        question.completed -> dl.Positive
+                        isDue -> dl.Warning
+                        else -> dl.Ink
                     }
                 )
             }
@@ -478,7 +482,7 @@ private fun QuestionCardItem(
                     Icon(
                         imageVector = Icons.Rounded.Edit,
                         contentDescription = "Soruyu düzenle",
-                        tint = DlColors.Body,
+                        tint = dl.Body,
                         modifier = Modifier.size(17.dp)
                     )
                 }
@@ -489,7 +493,7 @@ private fun QuestionCardItem(
                     Icon(
                         imageVector = Icons.Rounded.Delete,
                         contentDescription = "Soruyu sil",
-                        tint = DlColors.Muted,
+                        tint = dl.Muted,
                         modifier = Modifier.size(17.dp)
                     )
                 }
@@ -502,7 +506,7 @@ private fun QuestionCardItem(
             text = question.title.ifBlank { "${question.subject} Sorusu" },
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold,
-            color = DlColors.Ink
+            color = dl.Ink
         )
 
         Spacer(modifier = Modifier.height(6.dp))
@@ -520,7 +524,7 @@ private fun QuestionCardItem(
             Text(
                 text = sourceText,
                 fontSize = 12.sp,
-                color = DlColors.Muted,
+                color = dl.Muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
@@ -532,8 +536,8 @@ private fun QuestionCardItem(
             }
             DlBadge(
                 text = streakLabel,
-                containerColor = if (question.completed) DlColors.PositiveTint else DlColors.Subtle,
-                contentColor = if (question.completed) DlColors.Positive else DlColors.Ink
+                containerColor = if (question.completed) dl.PositiveTint else dl.Subtle,
+                contentColor = if (question.completed) dl.Positive else dl.Ink
             )
         }
 
@@ -547,7 +551,7 @@ private fun QuestionCardItem(
                 },
                 fontSize = 11.sp,
                 fontWeight = if (isDue) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (isDue) DlColors.Warning else DlColors.Muted
+                color = if (isDue) dl.Warning else dl.Muted
             )
         }
 
@@ -556,8 +560,8 @@ private fun QuestionCardItem(
             Surface(
                 onClick = { onOpenPhoto(questionFile, "${question.title} · Soru Fotoğrafı") },
                 shape = RoundedCornerShape(16.dp),
-                color = DlColors.Subtle,
-                border = BorderStroke(1.dp, DlColors.Border),
+                color = dl.Subtle,
+                border = BorderStroke(1.dp, dl.Border),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(185.dp)
@@ -571,8 +575,8 @@ private fun QuestionCardItem(
                     )
                     Surface(
                         shape = CircleShape,
-                        color = DlColors.Ink.copy(alpha = 0.78f),
-                        contentColor = Color.White,
+                        color = dl.Ink.copy(alpha = 0.78f),
+                        contentColor = dl.OnInk,
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(10.dp)
@@ -603,8 +607,8 @@ private fun QuestionCardItem(
             Surface(
                 onClick = onToggleSolution,
                 shape = RoundedCornerShape(14.dp),
-                color = DlColors.Subtle,
-                border = BorderStroke(1.dp, DlColors.Border),
+                color = dl.Subtle,
+                border = BorderStroke(1.dp, dl.Border),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -619,20 +623,20 @@ private fun QuestionCardItem(
                         Icon(
                             imageVector = if (isSolutionRevealed) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                             contentDescription = null,
-                            tint = DlColors.Ink,
+                            tint = dl.Ink,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = if (isSolutionRevealed) "Çözümü Gizle" else "Çözümü Gör (Kendini Test Et)",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = DlColors.Ink
+                            color = dl.Ink
                         )
                     }
                     Text(
                         text = if (isSolutionRevealed) "Kapat" else "Göster",
                         fontSize = 11.sp,
-                        color = DlColors.Muted
+                        color = dl.Muted
                     )
                 }
             }
@@ -647,8 +651,8 @@ private fun QuestionCardItem(
                     if (question.note.isNotBlank()) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = DlColors.Canvas,
-                            border = BorderStroke(1.dp, DlColors.Border),
+                            color = dl.Canvas,
+                            border = BorderStroke(1.dp, dl.Border),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
@@ -656,13 +660,13 @@ private fun QuestionCardItem(
                                     text = "ÇÖZÜM NOTU & İPUCU",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = DlColors.Muted
+                                    color = dl.Muted
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(
                                     text = question.note,
                                     fontSize = 13.sp,
-                                    color = DlColors.Ink,
+                                    color = dl.Ink,
                                     lineHeight = 18.sp
                                 )
                             }
@@ -672,8 +676,8 @@ private fun QuestionCardItem(
                         Surface(
                             onClick = { onOpenPhoto(solutionFile, "${question.title} · Çözüm Fotoğrafı") },
                             shape = RoundedCornerShape(16.dp),
-                            color = DlColors.Subtle,
-                            border = BorderStroke(1.dp, DlColors.Border),
+                            color = dl.Subtle,
+                            border = BorderStroke(1.dp, dl.Border),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(175.dp)
@@ -687,8 +691,8 @@ private fun QuestionCardItem(
                                 )
                                 Surface(
                                     shape = CircleShape,
-                                    color = DlColors.Ink.copy(alpha = 0.78f),
-                                    contentColor = Color.White,
+                                    color = dl.Ink.copy(alpha = 0.78f),
+                                    contentColor = dl.OnInk,
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
                                         .padding(10.dp)
@@ -728,8 +732,8 @@ private fun QuestionCardItem(
                     onClick = { onAttempt(true) },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp),
-                    color = DlColors.Ink,
-                    contentColor = Color.White
+                    color = dl.Ink,
+                    contentColor = dl.OnInk
                 ) {
                     Row(
                         modifier = Modifier.padding(vertical = 12.dp, horizontal = 10.dp),
@@ -753,9 +757,9 @@ private fun QuestionCardItem(
                     onClick = { onAttempt(false) },
                     modifier = Modifier.weight(1f),
                     shape = RoundedCornerShape(14.dp),
-                    color = DlColors.Subtle,
-                    contentColor = DlColors.Ink,
-                    border = BorderStroke(1.dp, DlColors.Border)
+                    color = dl.Subtle,
+                    contentColor = dl.Ink,
+                    border = BorderStroke(1.dp, dl.Border)
                 ) {
                     Row(
                         modifier = Modifier.padding(vertical = 12.dp, horizontal = 10.dp),
@@ -780,9 +784,9 @@ private fun QuestionCardItem(
                     onClick = { onAttempt(false) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
-                    color = DlColors.Subtle,
-                    contentColor = DlColors.Body,
-                    border = BorderStroke(1.dp, DlColors.Border)
+                    color = dl.Subtle,
+                    contentColor = dl.Body,
+                    border = BorderStroke(1.dp, dl.Border)
                 ) {
                     Row(
                         modifier = Modifier.padding(vertical = 10.dp, horizontal = 12.dp),
@@ -915,6 +919,8 @@ fun QuestionEntryDialog(
     onDismiss: () -> Unit,
     onSave: (QuestionRecord) -> Unit
 ) {
+    val dl = LocalLegacyTones.current
+
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -1015,7 +1021,7 @@ fun QuestionEntryDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(26.dp),
-            color = DlColors.Surface,
+            color = dl.Surface,
             modifier = Modifier.fillMaxWidth(0.94f)
         ) {
             Column(
@@ -1034,13 +1040,13 @@ fun QuestionEntryDialog(
                         text = if (initial == null) "Kumbaraya Soru Ekle" else "Soruyu Düzenle",
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
-                        color = DlColors.Ink
+                        color = dl.Ink
                     )
                     IconButton(
                         onClick = { if (!isProcessingImage) onDismiss() },
                         modifier = Modifier.size(32.dp)
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Kapat", tint = DlColors.Muted)
+                        Icon(Icons.Rounded.Close, contentDescription = "Kapat", tint = dl.Muted)
                     }
                 }
 
@@ -1061,7 +1067,7 @@ fun QuestionEntryDialog(
                     text = "Ders Seçimi",
                     fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = DlColors.Ink
+                    color = dl.Ink
                 )
                 Row(
                     modifier = Modifier
@@ -1119,7 +1125,7 @@ fun QuestionEntryDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                HorizontalDivider(color = DlColors.Border)
+                HorizontalDivider(color = dl.Border)
 
                 PhotoAttachmentRow(
                     label = "Soru Fotoğrafı",
@@ -1231,6 +1237,8 @@ private fun PhotoAttachmentRow(
     onGalleryClick: () -> Unit,
     onClearClick: () -> Unit
 ) {
+    val dl = LocalLegacyTones.current
+
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -1241,14 +1249,14 @@ private fun PhotoAttachmentRow(
                 text = label,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = DlColors.Ink
+                color = dl.Ink
             )
             if (previewFile != null) {
                 Text(
                     text = "Kaldır",
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = DlColors.Negative,
+                    color = dl.Negative,
                     modifier = Modifier.clickable(enabled = enabled) { onClearClick() }
                 )
             }
@@ -1257,8 +1265,8 @@ private fun PhotoAttachmentRow(
         if (previewFile != null) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = DlColors.Subtle,
-                border = BorderStroke(1.dp, DlColors.Border),
+                color = dl.Subtle,
+                border = BorderStroke(1.dp, dl.Border),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(110.dp)
@@ -1282,8 +1290,8 @@ private fun PhotoAttachmentRow(
                 onClick = onCameraClick,
                 enabled = enabled,
                 shape = RoundedCornerShape(12.dp),
-                color = DlColors.Subtle,
-                border = BorderStroke(1.dp, DlColors.Border),
+                color = dl.Subtle,
+                border = BorderStroke(1.dp, dl.Border),
                 modifier = Modifier.weight(1f)
             ) {
                 Row(
@@ -1294,7 +1302,7 @@ private fun PhotoAttachmentRow(
                     Icon(
                         imageVector = Icons.Rounded.CameraAlt,
                         contentDescription = null,
-                        tint = DlColors.Ink,
+                        tint = dl.Ink,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -1302,7 +1310,7 @@ private fun PhotoAttachmentRow(
                         text = "Kamera",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
-                        color = DlColors.Ink
+                        color = dl.Ink
                     )
                 }
             }
@@ -1310,8 +1318,8 @@ private fun PhotoAttachmentRow(
                 onClick = onGalleryClick,
                 enabled = enabled,
                 shape = RoundedCornerShape(12.dp),
-                color = DlColors.Subtle,
-                border = BorderStroke(1.dp, DlColors.Border),
+                color = dl.Subtle,
+                border = BorderStroke(1.dp, dl.Border),
                 modifier = Modifier.weight(1f)
             ) {
                 Row(
@@ -1322,7 +1330,7 @@ private fun PhotoAttachmentRow(
                     Icon(
                         imageVector = Icons.Rounded.Image,
                         contentDescription = null,
-                        tint = DlColors.Ink,
+                        tint = dl.Ink,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -1330,7 +1338,7 @@ private fun PhotoAttachmentRow(
                         text = "Galeri",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
-                        color = DlColors.Ink
+                        color = dl.Ink
                     )
                 }
             }

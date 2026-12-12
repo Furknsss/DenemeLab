@@ -82,7 +82,10 @@ fun ProfileTopBar(
     onAddExam: () -> Unit,
     onAddQuestion: () -> Unit,
     onProfile: () -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    chrome: ProPalette = ProPalette.of(ProAppearance.LIGHT),
+    appearance: ProAppearance = ProAppearance.LIGHT,
+    onAppearance: ((ProAppearance)->Unit)? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
     Row(
@@ -100,24 +103,24 @@ fun ProfileTopBar(
         Column(Modifier.weight(1f)) {
             Text(
                 "DenemeLab",
-                color = Ink,
+                color = chrome.ink,
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(title, color = Muted, fontSize = 10.sp, maxLines = 1)
+            Text(title, color = chrome.muted, fontSize = 10.sp, maxLines = 1)
         }
         if (showAddExam || showAddQuestion) {
             Surface(
                 onClick = if (showAddExam) onAddExam else onAddQuestion,
                 shape = CircleShape,
-                color = Ink
+                color = chrome.ink
             ) {
                 Icon(
                     Icons.Rounded.Add,
                     "Ekle",
-                    tint = Paper,
+                    tint = chrome.background,
                     modifier = Modifier
                         .padding(9.dp)
                         .size(18.dp)
@@ -136,7 +139,7 @@ fun ProfileTopBar(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     profile.displayName,
-                    color = Ink,
+                    color = chrome.ink,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -147,18 +150,24 @@ fun ProfileTopBar(
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
-                containerColor = Paper
+                containerColor = chrome.panel
             ) {
                 DropdownMenuItem(
-                    text = { Text("Profilim", color = Ink) },
-                    leadingIcon = { Icon(Icons.Rounded.Person, null, tint = Ink) },
+                    text = { Text("Profilim", color = chrome.ink) },
+                    leadingIcon = { Icon(Icons.Rounded.Person, null, tint = chrome.ink) },
                     onClick = { expanded = false; onProfile() }
                 )
                 DropdownMenuItem(
-                    text = { Text("Ayarlar", color = Ink) },
-                    leadingIcon = { Icon(Icons.Rounded.Settings, null, tint = Ink) },
+                    text = { Text("Ayarlar", color = chrome.ink) },
+                    leadingIcon = { Icon(Icons.Rounded.Settings, null, tint = chrome.ink) },
                     onClick = { expanded = false; onSettings() }
                 )
+                if(onAppearance != null) {
+                    HorizontalDivider(color=chrome.line)
+                    ProAppearance.entries.forEach { mode ->
+                        DropdownMenuItem(text={Text((if(mode==appearance)"✓ " else "")+mode.label+" tema",color=chrome.ink)},onClick={expanded=false;onAppearance(mode)})
+                    }
+                }
             }
         }
     }
@@ -166,6 +175,10 @@ fun ProfileTopBar(
 
 @Composable
 private fun Avatar(pictureUri: String, diameter: Int) {
+    val dl = LocalLegacyTones.current
+    val Ink = dl.Ink
+    val Subtle = dl.Subtle
+
     val context = LocalContext.current
     val resolvedModel: Any? = remember(pictureUri) {
         val trimmed = pictureUri.trim()
@@ -210,6 +223,12 @@ fun StudentProfileDialog(
     onSave: (StudentProfile) -> Unit,
     onPickTarget: () -> Unit
 ) {
+    val dl = LocalLegacyTones.current
+    val Ink = dl.Ink
+    val Muted = dl.Muted
+    val Paper = dl.Surface
+    val Subtle = dl.Subtle
+
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var firstName by remember(initial) { mutableStateOf(initial.firstName) }
@@ -287,7 +306,7 @@ fun StudentProfileDialog(
                     if (avatarUri.isNotBlank() && !isCopyingAvatar) {
                         Spacer(Modifier.width(8.dp))
                         TextButton(onClick = { avatarUri = "" }) {
-                            Text("Kaldır", color = DlColors.Negative, fontSize = 12.sp)
+                            Text("Kaldır", color = dl.Negative, fontSize = 12.sp)
                         }
                     }
                 }
@@ -325,7 +344,7 @@ fun StudentProfileDialog(
                             Text(
                                 option,
                                 Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
-                                color = if (grade == option) Paper else Ink,
+                                color = if (grade == option) dl.OnInk else Ink,
                                 fontSize = 12.sp
                             )
                         }
@@ -399,6 +418,13 @@ fun DenemeLabSettingsDialog(
     onBackupRestored: ((BackupSummary) -> Unit)? = null,
     onCloudChanged: () -> Unit = {}
 ) {
+    val dl = LocalLegacyTones.current
+    val Ink = dl.Ink
+    val Muted = dl.Muted
+    val Border = dl.Border
+    val Paper = dl.Surface
+    val Subtle = dl.Subtle
+
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var statusMessage by remember { mutableStateOf<String?>(null) }
@@ -516,7 +542,7 @@ fun DenemeLabSettingsDialog(
                         },
                         enabled = !isWorking,
                         color = Ink,
-                        contentColor = Color.White,
+                        contentColor = dl.OnInk,
                         shape = RoundedCornerShape(13.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -525,7 +551,7 @@ fun DenemeLabSettingsDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(13.dp),
-                            color = Color.White,
+                            color = dl.OnInk,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center

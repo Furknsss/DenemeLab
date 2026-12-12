@@ -46,6 +46,12 @@ fun AtlasSearchDialog(
     onChoose: (AtlasProgram) -> Unit,
     initialProgram: AtlasProgram? = null
 ) {
+    val dl = LocalLegacyTones.current
+    val Black = dl.Ink
+    val Neutral = dl.Muted
+    val Border = dl.Border
+    val Paper = dl.Surface
+
     var search by remember { mutableStateOf("") }
     var score by remember { mutableStateOf("SAY") }
     var category by remember { mutableStateOf("Tümü") }
@@ -196,6 +202,10 @@ fun AtlasSearchDialog(
 
 @Composable
 private fun AtlasFailure(message: String, onRetry: () -> Unit, onExit: () -> Unit) {
+    val dl = LocalLegacyTones.current
+    val Black = dl.Ink
+    val Neutral = dl.Muted
+
     Column(Modifier.fillMaxWidth().padding(vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Text("Resmî veri bağlantısı şu anda kullanılamıyor.", color = Black,
@@ -212,15 +222,24 @@ private fun AtlasFailure(message: String, onRetry: () -> Unit, onExit: () -> Uni
 
 @Composable
 private fun AtlasChip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val dl = LocalLegacyTones.current
+    val Black = dl.Ink
+    val Cloud = dl.Subtle
+    val Paper = dl.Surface
+
     Surface(onClick = onClick, color = if (selected) Black else Cloud, shape = CircleShape) {
         Text(text, Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
-            color = if (selected) Paper else Black, fontSize = 12.sp,
+            color = if (selected) dl.OnInk else Black, fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
     }
 }
 
 @Composable
 private fun AtlasTag(text: String) {
+    val dl = LocalLegacyTones.current
+    val Black = dl.Ink
+    val Cloud = dl.Subtle
+
     if (text.isNotBlank() && text != "null") {
         Surface(color = Cloud, shape = RoundedCornerShape(7.dp)) {
             Text(text, modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
@@ -231,6 +250,10 @@ private fun AtlasTag(text: String) {
 
 @Composable
 private fun AtlasResultRow(program: AtlasProgram, onClick: () -> Unit) {
+    val dl = LocalLegacyTones.current
+    val Black = dl.Ink
+    val Neutral = dl.Muted
+
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically) {
         UniversityLogo(program.universityId, program.university, 43.dp)
@@ -257,6 +280,13 @@ private fun AtlasResultRow(program: AtlasProgram, onClick: () -> Unit) {
 
 @Composable
 private fun AtlasProgramDetail(program: AtlasProgram, onChoose: () -> Unit) {
+    val dl = LocalLegacyTones.current
+    val Black = dl.Ink
+    val Neutral = dl.Muted
+    val Border = dl.Border
+    val Cloud = dl.Subtle
+    val Paper = dl.Surface
+
     val context = LocalContext.current
     var nets by remember(program.code) { mutableStateOf<List<AtlasNet>?>(null) }
     var netError by remember(program.code) { mutableStateOf<String?>(null) }
@@ -360,7 +390,7 @@ private fun AtlasProgramDetail(program: AtlasProgram, onChoose: () -> Unit) {
         Surface(onClick = onChoose, color = Black, shape = RoundedCornerShape(17.dp),
             modifier = Modifier.fillMaxWidth()) {
             Text("Bu bölümü hedefim yap", Modifier.padding(vertical = 15.dp),
-                color = Paper, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+                color = dl.OnInk, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }
@@ -368,12 +398,19 @@ private fun AtlasProgramDetail(program: AtlasProgram, onChoose: () -> Unit) {
 
 @Composable
 private fun AtlasSection(text: String) {
+    val dl = LocalLegacyTones.current
+    val Black = dl.Ink
+
     Text(text, fontWeight = FontWeight.SemiBold, color = Black, fontSize = 16.sp)
     Spacer(Modifier.height(10.dp))
 }
 
 @Composable
 private fun AtlasStat(label: String, value: String) {
+    val dl = LocalLegacyTones.current
+    val Black = dl.Ink
+    val Neutral = dl.Muted
+
     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(label, fontSize = 12.sp, color = Neutral, modifier = Modifier.weight(1f))

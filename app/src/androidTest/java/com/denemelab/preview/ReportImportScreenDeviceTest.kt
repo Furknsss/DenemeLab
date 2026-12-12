@@ -1,17 +1,14 @@
 package com.denemelab.preview
 
-import android.graphics.Bitmap
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 /** Production Compose entry screen, production ML Kit engine, real document URI. */
 @RunWith(AndroidJUnit4::class)
@@ -35,14 +32,8 @@ class ReportImportScreenDeviceTest {
             }
             compose.onNodeWithTag("exam_save").assertIsNotEnabled()
             compose.onNodeWithTag("ocr_review_checkbox").performScrollTo().assertIsOff()
-            val screenshot = InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
-            if (screenshot != null) {
-                try {
-                    File(DeviceReportFixtures.context.filesDir, "qa-ocr-review.png").outputStream().use {
-                        screenshot.compress(Bitmap.CompressFormat.PNG, 100, it)
-                    }
-                } finally { screenshot.recycle() }
-            }
+            compose.waitForIdle()
+            QaScreenshots.capture("qa-ocr-review.png")
             compose.onNodeWithTag("ocr_review_checkbox").performClick().assertIsOn()
             compose.onNodeWithTag("exam_save").assertIsEnabled().performClick()
             compose.runOnIdle {

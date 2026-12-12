@@ -13,6 +13,8 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun CloudArchiveSettings(onChanged: () -> Unit = {}) {
+    val dl = LocalLegacyTones.current
+
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val auth = remember { CloudArchiveSync.auth(context) }
@@ -22,10 +24,10 @@ fun CloudArchiveSettings(onChanged: () -> Unit = {}) {
     var working by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var auto by remember { mutableStateOf(CloudArchiveSync.autoEnabled(context)) }
-    Text("Bulut arşivi", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = DlColors.Ink)
+    Text("Bulut arşivi", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = dl.Ink)
     if (auth == null) {
         Text("Bu APK Firebase yapılandırması içermiyor. Tüm denemelerin cihazda çalışır; buluta hiçbir veri gönderilmez.",
-            color = DlColors.Muted, fontSize = 11.sp, lineHeight = 16.sp)
+            color = dl.Muted, fontSize = 11.sp, lineHeight = 16.sp)
         return
     }
     fun launchAction(action: suspend () -> String) {
@@ -49,7 +51,7 @@ fun CloudArchiveSettings(onChanged: () -> Unit = {}) {
     }
     if (user == null) {
         Text("Denemeleri yalnızca giriş yaptıktan ve eşitlemeyi seçtikten sonra kişisel bulut arşivine aktarabilirsin.",
-            color = DlColors.Muted, fontSize = 11.sp, lineHeight = 16.sp)
+            color = dl.Muted, fontSize = 11.sp, lineHeight = 16.sp)
         OutlinedTextField(email, { email = it }, label = { Text("E-posta") },
             singleLine = true, enabled = !working, modifier = Modifier.fillMaxWidth())
         OutlinedTextField(password, { password = it }, label = { Text("Şifre") },
@@ -62,21 +64,21 @@ fun CloudArchiveSettings(onChanged: () -> Unit = {}) {
                 onClick = { launchAction { CloudArchiveSync.register(context, email, password); "Doğrulama e-postası gönderildi." } }) { Text("Hesap oluştur") }
         }
     } else {
-        Text(user?.email.orEmpty(), color = DlColors.Ink, fontSize = 12.sp)
+        Text(user?.email.orEmpty(), color = dl.Ink, fontSize = 12.sp)
         if (user?.isEmailVerified != true) {
             TextButton(enabled = !working, onClick = {
                 launchAction { CloudArchiveSync.resendVerification(context); "Doğrulama e-postası gönderildi." }
             }) { Text("Doğrulama e-postası gönder") }
         }
         Text("Eşitleme mevcut deneme kayıtlarını bu hesaba aktarabilir. Çakışan kayıtlar otomatik ezilmez.",
-            fontSize = 11.sp, color = DlColors.Muted, lineHeight = 16.sp)
+            fontSize = 11.sp, color = dl.Muted, lineHeight = 16.sp)
         Button(enabled = !working, onClick = {
             launchAction { val result = CloudArchiveSync.sync(context); "${result.count} deneme eşitlendi." }
         }, modifier = Modifier.fillMaxWidth()) { Text("Deneme arşivini eşitle") }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column(Modifier.weight(1f)) {
-                Text("Açılışta ve kayıt değişince eşitle", fontSize = 12.sp, color = DlColors.Ink)
-                Text("İlk başarılı manuel eşitleme gerekir.", fontSize = 10.sp, color = DlColors.Muted)
+                Text("Açılışta ve kayıt değişince eşitle", fontSize = 12.sp, color = dl.Ink)
+                Text("İlk başarılı manuel eşitleme gerekir.", fontSize = 10.sp, color = dl.Muted)
             }
             Switch(checked = auto, enabled = !working, onCheckedChange = {
                 if (CloudArchiveSync.setAutoEnabled(context, it)) {
@@ -95,5 +97,5 @@ fun CloudArchiveSettings(onChanged: () -> Unit = {}) {
         }) { Text("Çıkış yap") }
     }
     if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
-    if (status.isNotBlank()) Text(status, color = DlColors.Ink, fontSize = 11.sp, lineHeight = 16.sp)
+    if (status.isNotBlank()) Text(status, color = dl.Ink, fontSize = 11.sp, lineHeight = 16.sp)
 }

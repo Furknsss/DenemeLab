@@ -2,7 +2,7 @@ name: DenemeLab Android APK
 
 on:
   push:
-    branches: [main, feat/analysis-topic-simulator-v08, feature/denemelab-x-analytics-core, fix/ocr-import-hardening-20261212]
+    branches: [main, feat/analysis-topic-simulator-v08, feature/denemelab-x-analytics-core, fix/ocr-import-hardening-20261212, feature/denemelab-x-pro-workspace]
   workflow_dispatch:
 
 permissions:

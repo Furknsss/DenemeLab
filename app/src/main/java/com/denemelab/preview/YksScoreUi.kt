@@ -65,6 +65,8 @@ fun YksScoreSection(
     latestAtlasNet: AtlasNet? = null,
     onPickTargetProgram: (() -> Unit)? = null
 ) {
+    val dl = LocalLegacyTones.current
+
     val examListSnapshot = exams.toList()
     val scoreTypes = remember { listOf("SAY", "EA", "SÖZ", "DİL", "TYT") }
 
@@ -166,8 +168,8 @@ fun YksScoreSection(
                     Surface(
                         onClick = onShareProgress,
                         shape = CircleShape,
-                        color = DlColors.Ink,
-                        contentColor = Color.White
+                        color = dl.Ink,
+                        contentColor = dl.OnInk
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -178,13 +180,13 @@ fun YksScoreSection(
                                 imageVector = Icons.Rounded.Share,
                                 contentDescription = "Gelişim Kartını Paylaş",
                                 modifier = Modifier.size(14.dp),
-                                tint = Color.White
+                                tint = dl.OnInk
                             )
                             Text(
                                 text = "Kartı Paylaş",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
-                                color = Color.White
+                                color = dl.OnInk
                             )
                         }
                     }
@@ -253,12 +255,12 @@ fun YksScoreSection(
                         text = "OBP & Diploma Notu Ayarı",
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
-                        color = DlColors.Ink
+                        color = dl.Ink
                     )
                     Text(
                         text = "Diploma: ${String.format(Locale("tr", "TR"), "%.1f", diplomaDouble)} / 100  ·  OBP: ${String.format(Locale("tr", "TR"), "%.1f", obpValue)} / 500",
                         fontSize = 12.sp,
-                        color = DlColors.Muted
+                        color = dl.Muted
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -290,12 +292,12 @@ fun YksScoreSection(
                     },
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    color = DlColors.Ink
+                    color = dl.Ink
                 )
                 DlBadge(
                     text = "+${String.format(Locale("tr", "TR"), "%.1f", obpContribution)} yerleştirme puanı",
-                    containerColor = DlColors.Subtle,
-                    contentColor = DlColors.Ink
+                    containerColor = dl.Subtle,
+                    contentColor = dl.Ink
                 )
             }
 
@@ -315,9 +317,9 @@ fun YksScoreSection(
                 },
                 valueRange = 50f..100f,
                 colors = SliderDefaults.colors(
-                    thumbColor = DlColors.Ink,
-                    activeTrackColor = DlColors.Ink,
-                    inactiveTrackColor = DlColors.Track
+                    thumbColor = dl.Ink,
+                    activeTrackColor = dl.Ink,
+                    inactiveTrackColor = dl.Track
                 )
             )
 
@@ -328,22 +330,22 @@ fun YksScoreSection(
                 Text(
                     text = if (useObpScale) "250 OBP" else "50 Diploma",
                     fontSize = 10.sp,
-                    color = DlColors.Muted
+                    color = dl.Muted
                 )
                 Text(
                     text = if (useObpScale) "375 OBP" else "75 Diploma",
                     fontSize = 10.sp,
-                    color = DlColors.Muted
+                    color = dl.Muted
                 )
                 Text(
                     text = if (useObpScale) "500 OBP" else "100 Diploma",
                     fontSize = 10.sp,
-                    color = DlColors.Muted
+                    color = dl.Muted
                 )
             }
 
             Spacer(Modifier.height(10.dp))
-            HorizontalDivider(color = DlColors.Border)
+            HorizontalDivider(color = dl.Border)
             Spacer(Modifier.height(10.dp))
 
             Row(
@@ -356,12 +358,12 @@ fun YksScoreSection(
                         text = "Kırık OBP (Geçen yıl yerleştim · ×0.06)",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = DlColors.Ink
+                        color = dl.Ink
                     )
                     Text(
                         text = "Önceki yıl bir programa yerleştiysen OBP katsayısı 0.12 yerine 0.06 uygulanır.",
                         fontSize = 11.sp,
-                        color = DlColors.Muted
+                        color = dl.Muted
                     )
                 }
                 Spacer(Modifier.width(10.dp))
@@ -371,11 +373,11 @@ fun YksScoreSection(
                         onUpdateTarget(target.copy(brokenObp = checked))
                     },
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = DlColors.Ink,
-                        uncheckedThumbColor = DlColors.Ink,
-                        uncheckedTrackColor = DlColors.Subtle,
-                        uncheckedBorderColor = DlColors.Border
+                        checkedThumbColor = dl.OnInk,
+                        checkedTrackColor = dl.Ink,
+                        uncheckedThumbColor = dl.Ink,
+                        uncheckedTrackColor = dl.Subtle,
+                        uncheckedBorderColor = dl.Border
                     )
                 )
             }
@@ -395,15 +397,15 @@ fun YksScoreSection(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = DlColors.Subtle,
-                        border = BorderStroke(1.dp, DlColors.Border),
+                        color = dl.Subtle,
+                        border = BorderStroke(1.dp, dl.Border),
                         modifier = Modifier.size(36.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.School,
                                 contentDescription = null,
-                                tint = DlColors.Ink,
+                                tint = dl.Ink,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -413,7 +415,7 @@ fun YksScoreSection(
                             text = "YÖK Atlas Hedef Mesafe Kartı",
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
-                            color = DlColors.Ink
+                            color = dl.Ink
                         )
                         Text(
                             text = if (target.university.isNotBlank() || target.department.isNotBlank()) {
@@ -424,7 +426,7 @@ fun YksScoreSection(
                                 "Henüz bir hedef bölüm veya sıralama seçilmedi"
                             },
                             fontSize = 12.sp,
-                            color = DlColors.Muted,
+                            color = dl.Muted,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -442,14 +444,14 @@ fun YksScoreSection(
                 text = goalDistance.rankStatus,
                 icon = Icons.Rounded.TrendingUp,
                 containerColor = when {
-                    isInsideGoal -> DlColors.PositiveTint
-                    isBandGoal -> DlColors.WarningTint
-                    else -> DlColors.Subtle
+                    isInsideGoal -> dl.PositiveTint
+                    isBandGoal -> dl.WarningTint
+                    else -> dl.Subtle
                 },
                 contentColor = when {
-                    isInsideGoal -> DlColors.Positive
-                    isBandGoal -> DlColors.Warning
-                    else -> DlColors.Ink
+                    isInsideGoal -> dl.Positive
+                    isBandGoal -> dl.Warning
+                    else -> dl.Ink
                 }
             )
 
@@ -457,7 +459,7 @@ fun YksScoreSection(
                 goalDistance.tytNetDelta != null || goalDistance.aytNetDelta != null
             ) {
                 Spacer(Modifier.height(12.dp))
-                HorizontalDivider(color = DlColors.Border)
+                HorizontalDivider(color = dl.Border)
                 Spacer(Modifier.height(12.dp))
 
                 Row(
@@ -526,26 +528,26 @@ fun YksScoreSection(
         }
         if (reference != null && subjectDifferences.isNotEmpty()) {
             DlCard(modifier = Modifier.fillMaxWidth()) {
-                Text("Ders bazlı hedef mesafesi", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = DlColors.Ink)
+                Text("Ders bazlı hedef mesafesi", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = dl.Ink)
                 Text("${reference.year} YÖK Atlas · Son yerleşen adayın kayıtlı netleri. Eksik dersler için değer üretilmez.",
-                    fontSize = 11.sp, color = DlColors.Muted, lineHeight = 16.sp)
+                    fontSize = 11.sp, color = dl.Muted, lineHeight = 16.sp)
                 Spacer(Modifier.height(12.dp))
                 subjectDifferences.forEach { item ->
-                    HorizontalDivider(color = DlColors.Border)
+                    HorizontalDivider(color = dl.Border)
                     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Column(Modifier.weight(1f)) {
-                            Text(item.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = DlColors.Ink)
+                            Text(item.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = dl.Ink)
                             Text("Sen: ${LocalData.net(item.actual)} · Referans: ${LocalData.net(item.reference)}",
-                                fontSize = 11.sp, color = DlColors.Muted)
+                                fontSize = 11.sp, color = dl.Muted)
                         }
                         Text((if (item.delta > 0) "+" else "") + LocalData.net(item.delta),
                             fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                            color = if (item.delta >= 0) DlColors.Positive else DlColors.Ink)
+                            color = if (item.delta >= 0) dl.Positive else dl.Ink)
                     }
                 }
                 Text("Geçmiş net farkı bir yerleşme garantisi veya gelecek sıralama tahmini değildir.",
-                    fontSize = 10.sp, color = DlColors.Muted, lineHeight = 15.sp)
+                    fontSize = 10.sp, color = dl.Muted, lineHeight = 15.sp)
             }
         }
     }
@@ -553,25 +555,27 @@ fun YksScoreSection(
 
 @Composable
 private fun OfficialHistoricalScoreCard(scoreType: String) {
+    val dl = LocalLegacyTones.current
+
     var referenceScore by remember(scoreType) { mutableFloatStateOf(450f) }
     val band = remember(scoreType, referenceScore) { OfficialScoreReference2026.band(scoreType, referenceScore.toDouble()) }
     DlCard(modifier = Modifier.fillMaxWidth()) {
-        Text("2026 ÖSYM · Yerleştirme dağılımı", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = DlColors.Ink)
+        Text("2026 ÖSYM · Yerleştirme dağılımı", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = dl.Ink)
         Text("Geçmiş puan eşiklerini incele. Bu değer denemelerinden hesaplanmaz ve gelecekteki sıralama tahmini değildir.",
-            fontSize = 11.sp, color = DlColors.Muted, lineHeight = 16.sp)
+            fontSize = 11.sp, color = dl.Muted, lineHeight = 16.sp)
         Spacer(Modifier.height(12.dp))
-        Text(formatScore(referenceScore.toDouble()), fontSize = 32.sp, fontWeight = FontWeight.Bold, color = DlColors.Ink)
+        Text(formatScore(referenceScore.toDouble()), fontSize = 32.sp, fontWeight = FontWeight.Bold, color = dl.Ink)
         Slider(value = referenceScore, onValueChange = { referenceScore = it.roundToInt().toFloat() },
             valueRange = 115f..560f)
         if (band != null) {
             Text("${band.lowerScore} ve üstü: ${formatRank(band.candidatesAtLeastLower)} aday",
-                color = DlColors.Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                color = dl.Ink, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
             if (band.upperScore != null && band.candidatesAtLeastUpper != null) {
                 Text("${band.upperScore} ve üstü: ${formatRank(band.candidatesAtLeastUpper)} aday",
-                    color = DlColors.Ink, fontSize = 12.sp)
+                    color = dl.Ink, fontSize = 12.sp)
             }
             Text("Kaynak: ÖSYM 2026-YKS Sayısal Bilgiler, sayfa 13. Eşikler arasında sıralama uydurulmaz.",
-                fontSize = 10.sp, color = DlColors.Muted, lineHeight = 15.sp)
+                fontSize = 10.sp, color = dl.Muted, lineHeight = 15.sp)
         }
     }
 }
@@ -583,17 +587,19 @@ private fun GoalMetricBox(
     sub: String,
     modifier: Modifier = Modifier
 ) {
+    val dl = LocalLegacyTones.current
+
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(14.dp),
-        color = DlColors.Subtle,
-        border = BorderStroke(1.dp, DlColors.Border)
+        color = dl.Subtle,
+        border = BorderStroke(1.dp, dl.Border)
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(
                 text = label,
                 fontSize = 11.sp,
-                color = DlColors.Muted,
+                color = dl.Muted,
                 fontWeight = FontWeight.Medium
             )
             Spacer(Modifier.height(4.dp))
@@ -601,7 +607,7 @@ private fun GoalMetricBox(
                 text = value,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
-                color = DlColors.Ink,
+                color = dl.Ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -609,7 +615,7 @@ private fun GoalMetricBox(
             Text(
                 text = sub,
                 fontSize = 10.sp,
-                color = DlColors.Muted,
+                color = dl.Muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
