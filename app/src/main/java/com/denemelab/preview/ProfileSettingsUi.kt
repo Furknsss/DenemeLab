@@ -344,7 +344,7 @@ fun StudentProfileDialog(
                             Text(
                                 option,
                                 Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
-                                color = if (grade == option) Paper else Ink,
+                                color = if (grade == option) dl.OnInk else Ink,
                                 fontSize = 12.sp
                             )
                         }

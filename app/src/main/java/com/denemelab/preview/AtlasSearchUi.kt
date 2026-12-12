@@ -390,7 +390,7 @@ private fun AtlasProgramDetail(program: AtlasProgram, onChoose: () -> Unit) {
         Surface(onClick = onChoose, color = Black, shape = RoundedCornerShape(17.dp),
             modifier = Modifier.fillMaxWidth()) {
             Text("Bu bölümü hedefim yap", Modifier.padding(vertical = 15.dp),
-                color = Paper, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
+                color = dl.OnInk, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
         }
     }

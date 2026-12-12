@@ -631,7 +631,7 @@ fun ExamEntryV3(
                             Text(
                                 text = if (method == "Fotoğraf ile Ekle") "Belge / OCR ile Ekle" else method,
                                 modifier = Modifier.padding(vertical = 12.dp),
-                                color = if (selectedMethod == method) Paper else Muted,
+                                color = if (selectedMethod == method) dl.OnInk else Muted,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 textAlign = TextAlign.Center

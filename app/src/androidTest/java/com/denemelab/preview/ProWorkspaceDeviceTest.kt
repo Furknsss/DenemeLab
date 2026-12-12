@@ -1,17 +1,14 @@
 package com.denemelab.preview
 
-import android.graphics.Bitmap
 import androidx.compose.runtime.*
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
 
 @RunWith(AndroidJUnit4::class)
 class ProWorkspaceDeviceTest {
@@ -24,11 +21,7 @@ class ProWorkspaceDeviceTest {
             topicIssues=listOf(ExamTopicIssue("tyt_turkce","Türkçe","Paragraf","Yanlış",2)))
         e
     }
-    private fun capture(name:String) {
-        val bitmap=InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot() ?: error("Ekran görüntüsü alınamadı")
-        try { File(InstrumentationRegistry.getInstrumentation().targetContext.filesDir,name).outputStream().use{check(bitmap.compress(Bitmap.CompressFormat.PNG,100,it))} }
-        finally{bitmap.recycle()}
-    }
+    private fun capture(name:String) { compose.waitForIdle(); QaScreenshots.capture(name) }
     @Test fun realWorkspaceThemesTabsAndEvidence() {
         compose.setContent {
             var appearance by remember{mutableStateOf(ProAppearance.BLACK)}
