@@ -13,6 +13,9 @@ status=0
 bash ./gradlew :app:connectedDebugAndroidTest --no-daemon --no-configuration-cache --max-workers=2 || status=$?
 adb logcat -d -t 4000 > qa-artifacts/instrumentation-logcat.txt || true
 adb exec-out run-as com.denemelab.preview cat files/qa-ocr-review.png > qa-artifacts/ocr-review.png 2>/dev/null || rm -f qa-artifacts/ocr-review.png
+for screen in black white graphite topics compare lab; do
+  adb exec-out run-as com.denemelab.preview cat "files/qa-pro-$screen.png" > "qa-artifacts/pro-$screen.png" 2>/dev/null || rm -f "qa-artifacts/pro-$screen.png"
+done
 # Gradle can uninstall the tested APK after instrumentation; install again for full-app smoke.
 bash ./gradlew :app:assembleDebug --no-daemon --no-configuration-cache --max-workers=2
 adb install -r app/build/outputs/apk/debug/app-debug.apk

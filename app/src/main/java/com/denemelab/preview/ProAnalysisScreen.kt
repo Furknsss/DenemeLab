@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -129,8 +130,8 @@ fun ProAnalysisScreen(exams:List<ExamRecord>,category:String,onCategory:(String)
                             item { ProPair(wide,p,{ProPanel(p){ProTitle("SON DENEME",p);Text(fmt(v)+" "+unit,color=p.ink,fontSize=42.sp,fontWeight=FontWeight.Bold,letterSpacing=(-1).sp);Text(last.name,color=p.muted,maxLines=2);Text(signed(delta)+(if(delta==null)"" else if(unit=="%")" yp" else " net"),color=if(delta==null)p.muted else if(delta>=0)p.gain else p.loss,fontSize=16.sp,fontWeight=FontWeight.SemiBold);TextButton(onClick={onExam(last)}){Text("Denemeyi aç")}}},{
                                 ProPanel(p){ProTitle("PERFORMANS",p);ProMetric("Ortalama",fmt(history.map{ProAnalysisModel.value(it)}.average())+" "+unit,p);ProMetric("Medyan net oranı",fmt(d.profile.medianRate)+"%",p);ProMetric("Doğruluk",fmt(d.profile.accuracy)+"%",p);Text(history.size.toString()+" kayıt · gerçek veriler",color=p.muted,fontSize=11.sp)}
                             }) }
-                            item { ProPanel(p){ProHeading("Gelişim eğrisi","Noktaya dokunarak deneme ayrıntısını incele.",p);ProTrend(history,p,reduceMotion,onExam)} }
-                            item { ProPair(wide,p,{ProPanel(p){ProHeading("Ders performansı","Son deneme · net / soru",p);if(last.parts.isEmpty())Text("Ders dökümü yok.",color=p.muted);last.parts.forEach{part->ProBar(part.title,part.net/part.questions.coerceAtLeast(1),fmt(part.net)+" / "+part.questions,p,p.ink,reduceMotion)}}},{
+                            item { ProPanel(p){ProHeading("Gelişim eğrisi","Dokun veya sürükle · denemeyi ayrıntılı incele.",p);ProTrend(history,p,reduceMotion,onExam)} }
+                            item { ProPair(wide,p,{ProPanel(p){ProHeading("Ders performansı","Son deneme · net / soru",p);val parts=last.parts.takeIf{ExamStructure.valid(it,last.examType,last.track)&&ExamStructure.correct(it)==last.correct&&ExamStructure.wrong(it)==last.wrong&&ExamStructure.blank(it)==last.blank}.orEmpty();if(parts.isEmpty())Text("Doğrulanmış ders dökümü yok.",color=p.muted);parts.forEach{part->ProBar(part.title,part.net/part.questions.coerceAtLeast(1),fmt(part.net)+" / "+part.questions,p,p.ink,reduceMotion)}}},{
                                 ProPanel(p){ProHeading("Net kaybı","Ortalama · yanlış × 1,25 + boş",p);Text(fmt(d.report.totalLoss/d.report.examCount.coerceAtLeast(1))+" net",color=p.loss,fontSize=32.sp,fontWeight=FontWeight.Bold);LossWaterfall(d,p,reduceMotion);Text("Teorik fark; beklenen net artışı değildir.",color=p.muted,fontSize=11.sp)}
                             }) }
                             item { ProPair(wide,p,{ProPanel(p){ProHeading("Öncelikli çalışma alanları","Gözlenen tekrar ve kayıp",p);val rows=d.report.recurring.ifEmpty{d.report.topics.filter{it.loss>0}}.take(4);if(rows.isEmpty())Text("Doğrulanmış konu kaybı yok.",color=p.muted);rows.forEach{topic->ProTopicRow(topic,p,history,onExam)}}},{
@@ -142,7 +143,7 @@ fun ProAnalysisScreen(exams:List<ExamRecord>,category:String,onCategory:(String)
                                 ProPanel(p){ProHeading("Güçlü konular","En az 2 deneme / 5 doğrulanmış soru",p);val strong=d.report.strengths.take(5);if(strong.isEmpty())Text("Yeterli doğrulanmış başarı verisi yok.",color=p.muted);strong.forEach{ProTopicRow(it,p,history,onExam)}}}) }
                             item { ProPanel(p){ProHeading("Konu ısı haritası","Son 10 deneme · boş hücre = veri yok",p);HeatMap(d.report,history.takeLast(10),p,onExam)} }
                             item { ProPanel(p){ProHeading("Kronik hatalar","Deneme kanıtlarına dokunarak incele.",p);if(d.report.recurring.isEmpty())Text("Tekrar eden doğrulanmış konu yok.",color=p.muted);d.report.recurring.take(15).forEach{ProTopicRow(it,p,history,onExam)}} }
-                            item { ProPanel(p){ProHeading("Hata nedenleri","Yalnızca kaydedilmiş nedenler",p);if(d.topics.reasons.isEmpty())Text("Hata nedeni kaydı yok.",color=p.muted);val total=d.topics.reasons.sumOf{it.count};d.topics.reasons.forEach{ProBar(it.reason,it.count.toDouble()/total.coerceAtLeast(1),it.count.toString()+" soru",p,p.amber,reduceMotion)}} }
+                            item { ProPanel(p){ProHeading("Hata nedenleri","Son 5 deneme · yalnızca kaydedilmiş nedenler",p);if(d.topics.reasons.isEmpty())Text("Hata nedeni kaydı yok.",color=p.muted);val total=d.topics.reasons.sumOf{it.count};d.topics.reasons.forEach{ProBar(it.reason,it.count.toDouble()/total.coerceAtLeast(1),it.count.toString()+" soru",p,p.amber,reduceMotion)}} }
                         }
                         2 -> {
                             item { ProPanel(p){ProHeading("İki deneme karşılaştır","Aynı sınav türü ve alan · branşta normalize oran",p);ComparePanel(history,p,onExam)} }
@@ -191,7 +192,12 @@ fun ProAnalysisScreen(exams:List<ExamRecord>,category:String,onCategory:(String)
     val progress by animateFloatAsState(fraction.toFloat().coerceIn(0f,1f),if(reduceMotion)snap() else spring(dampingRatio=1f,stiffness=100f),label="proBar")
     Box(Modifier.fillMaxWidth().height(6.dp).background(p.raised,RoundedCornerShape(4.dp))) { Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(color,RoundedCornerShape(4.dp))) }
 }
-@Composable private fun ProTrend(history:List<ExamRecord>,p:ProPalette,reduceMotion:Boolean,onExam:(ExamRecord)->Unit){
+@Composable private fun ProTrend(all:List<ExamRecord>,p:ProPalette,reduceMotion:Boolean,onExam:(ExamRecord)->Unit){
+    var zoom by rememberSaveable { mutableIntStateOf(30) }
+    val history=remember(all,zoom){all.takeLast(zoom)}
+    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        listOf(5,10,30,60).forEach{ n->ProChip(n.toString()+" kayıt",n==zoom,p){zoom=n} }
+    }
     val values=remember(history){history.map{ProAnalysisModel.value(it)}}
     var selected by remember(history){mutableIntStateOf(history.lastIndex)}
     var drawn by remember(history){mutableStateOf(reduceMotion)}
@@ -204,7 +210,7 @@ fun ProAnalysisScreen(exams:List<ExamRecord>,category:String,onCategory:(String)
     }
     Row(Modifier.fillMaxWidth()) {
         Column(Modifier.width(44.dp).height(180.dp),verticalArrangement=Arrangement.SpaceBetween){listOf(high,(high+low)/2,low).forEach{Text(fmt(it),color=p.muted,fontSize=10.sp)}}
-        Canvas(Modifier.weight(1f).height(180.dp).testTag("pro_trend").semantics{contentDescription=history.joinToString{it.name+": "+fmt(ProAnalysisModel.value(it))}}.pointerInput(history){detectTapGestures{pos->selected=if(values.size==1)0 else ((pos.x/size.width)*(values.lastIndex)).roundToInt().coerceIn(0,values.lastIndex)}}) {
+        Canvas(Modifier.weight(1f).height(180.dp).testTag("pro_trend").semantics{contentDescription=history.joinToString{it.name+": "+fmt(ProAnalysisModel.value(it))}}.pointerInput(history){detectTapGestures{pos->selected=if(values.size==1)0 else ((pos.x/size.width)*(values.lastIndex)).roundToInt().coerceIn(0,values.lastIndex)}}.pointerInput(history){detectHorizontalDragGestures{change,_->change.consume();selected=if(values.size==1)0 else ((change.position.x/size.width)*values.lastIndex).roundToInt().coerceIn(0,values.lastIndex)}}) {
             val w=size.width-12.dp.toPx();val h=size.height-12.dp.toPx();val pad=6.dp.toPx()
             fun x(i:Int)=if(values.size==1)size.width/2 else pad+w*i/values.lastIndex
             fun y(v:Double)=pad+h*(1-((v-low)/range).toFloat())
@@ -223,10 +229,33 @@ fun ProAnalysisScreen(exams:List<ExamRecord>,category:String,onCategory:(String)
     if(history.size==1)Text("Gelişim için en az iki deneme gerekir.",color=p.muted,fontSize=11.sp)
 }
 @Composable private fun LossWaterfall(d:ProData,p:ProPalette,reduceMotion:Boolean){
-    val loss=d.report.totalLoss
+    val n=d.report.examCount.coerceAtLeast(1)
+    val wrong=d.profile.wrong*1.25/n
+    val blank=d.profile.blank.toDouble()/n
+    val capacity=(d.profile.correct+d.profile.wrong+d.profile.blank).toDouble()/n
+    val net=capacity-wrong-blank
     val tagged=ProAnalysisModel.taggedLoss(d.report)
-    val values=listOf("Yanlış kaybı" to d.profile.wrong*1.25,"Boş kaybı" to d.profile.blank.toDouble(),"Etiketli konu kaybı" to tagged)
-    values.forEachIndexed{i,(name,value)->ProBar(name,value/loss.coerceAtLeast(1.0),fmt(value/d.report.examCount.coerceAtLeast(1)),p,if(i==0)p.loss else if(i==1)p.amber else p.ink,reduceMotion)}
+    val hi=capacity.coerceAtLeast(1.0)
+    val lo=minOf(0.0,net)
+    val span=(hi-lo).coerceAtLeast(1.0)
+    var drawn by remember(d){mutableStateOf(reduceMotion)}
+    LaunchedEffect(d){drawn=true}
+    val reveal by animateFloatAsState(if(drawn)1f else 0f,if(reduceMotion)snap() else spring(dampingRatio=1f),label="waterfall")
+    val entries=listOf(Triple(0.0,capacity,p.ink),Triple(capacity-wrong,capacity,p.loss),Triple(net,capacity-wrong,p.amber),Triple(minOf(0.0,net),maxOf(0.0,net),p.gain))
+    Canvas(Modifier.fillMaxWidth().height(132.dp).semantics{contentDescription="Ortalama soru "+fmt(capacity)+", yanlış kaybı "+fmt(wrong)+", boş kaybı "+fmt(blank)+", net "+fmt(net)}){
+        val h=size.height-12.dp.toPx();val top=6.dp.toPx();val column=size.width/4
+        fun y(value:Double)=top+h*(1-((value-lo)/span).toFloat())
+        drawLine(p.line,Offset(0f,y(0.0)),Offset(size.width,y(0.0)))
+        entries.forEachIndexed{i,(bottom,upper,color)->
+            val x=i*column+column*.22f
+            drawRect(color.copy(alpha=.9f*reveal),Offset(x,y(upper)),Size(column*.56f,(y(bottom)-y(upper)).coerceAtLeast(2.dp.toPx())))
+            if(i<3){val level=if(i==0)capacity else bottom;drawLine(p.muted,Offset(x+column*.56f,y(level)),Offset((i+1)*column+column*.22f,y(level)),strokeWidth=1.dp.toPx())}
+        }
+    }
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
+        listOf("Soru" to fmt(capacity),"Yanlış" to ("−"+fmt(wrong)),"Boş" to ("−"+fmt(blank)),"Net" to fmt(net)).forEach{(label,value)->Column(Modifier.weight(1f),horizontalAlignment=Alignment.CenterHorizontally){Text(value,color=p.ink,fontSize=13.sp,fontWeight=FontWeight.SemiBold);Text(label,color=p.muted,fontSize=10.sp)}}
+    }
+    ProBar("Konu etiketiyle açıklanan kayıp",tagged/d.report.totalLoss.coerceAtLeast(1.0),fmt(tagged/n)+" net",p,p.ink,reduceMotion)
 }
 @Composable private fun ProTopicRow(topic:NetLossTopic,p:ProPalette,history:List<ExamRecord>,onExam:(ExamRecord)->Unit){
     var expanded by remember(topic.key,topic.topic){mutableStateOf(false)}
