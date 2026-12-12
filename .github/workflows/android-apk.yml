@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: denemelab-apk-${{ github.ref }}
-  cancel-in-progress: true
+  group: denemelab-apk-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   build:

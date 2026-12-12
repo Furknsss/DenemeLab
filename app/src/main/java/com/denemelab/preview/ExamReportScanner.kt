@@ -87,12 +87,17 @@ object ExamReportScanner {
                     a.counts.any { (key, value) -> b.counts[key]?.let { it != value } == true }
             }
         }
-        val candidates = if (conflicting) pages else pages + combined
+        // Separate score-bearing pages can be different students/exams even when keys do not overlap.
+        // Never synthesize a multi-page score table without a verified shared document identity.
+        val multipleScorePages = nonempty.size > 1
+        val candidates = if (pages.size > 1) pages else pages + combined
         val best = candidates.maxWithOrNull(
             compareBy<ReportResult> { it.foundCount }.thenBy { it.outcomes.size }.thenBy { it.topics.size }
         ) ?: combined
         val extra = buildList {
             if (conflicting) add("PDF sayfalarında çelişen deneme sonuçları bulundu. Birleştirilmedi; seçilen sonucu kontrol et.")
+            else if (multipleScorePages) add("Birden fazla sonuç sayfası var. Kimlik doğrulanamadığı için sayfalar birleştirilmedi.")
+            else if (pages.size > 1) add("PDF sayfaları ayrı okundu; başka sayfalardaki konu satırlarını elle kontrol et.")
             if (truncated) add("PDF sayfa sınırı nedeniyle tüm sayfalar okunmadı. Sonucu kontrol et.")
         }
         return best.copy(warnings = (best.warnings + extra).distinct())
@@ -236,6 +241,47 @@ object ExamReportScanner {
         } finally { improved.recycle() }
     }
 
+    private fun needsRecovery(result: ReportResult): Boolean {
+        val grouped = result.counts.keys.any { it in setOf("tyt_sosyal", "tyt_matematik", "tyt_fen") }
+        val expected = if (result.detectedExamType == "TYT" && grouped) ExamStructure.tyt else
+            ExamStructure.subjectsForEntry(result.detectedExamType, result.detectedTrack)
+        return result.foundCount < expected.size || result.warnings.any { it.contains("Konu etiketi eksik") }
+    }
+
+    /** Overlapping horizontal strips recover small text while retaining full table width. */
+    private suspend fun recoverRegions(recognizer: TextRecognizer, bitmap: Bitmap, original: ReportResult): ReportResult {
+        if (bitmap.height < 600 || !needsRecovery(original)) return original
+        val allWords = mutableListOf<ScannedWord>()
+        val raw = StringBuilder(original.rawText)
+        val h = bitmap.height
+        val overlap = (h * .08).toInt()
+        for (i in 0..2) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            val start = (i*h/3-overlap).coerceAtLeast(0)
+            val end = ((i+1)*h/3+overlap).coerceAtMost(h)
+            val crop = Bitmap.createBitmap(bitmap,0,start,bitmap.width,end-start)
+            try {
+                val high = enhanced(crop)
+                try {
+                    val t = processImage(recognizer, InputImage.fromBitmap(high,0))
+                    raw.append("\n").append(t.text)
+                    val sx = crop.width.toFloat()/high.width
+                    val sy = crop.height.toFloat()/high.height
+                    for (word in extractWords(t,0f)) {
+                        val x=word.centerX*sx; val y=word.centerY*sy+start
+                        // Each overlap has a single owning strip; avoid duplicating the same row.
+                        if (y >= i*h/3f && (i==2 || y < (i+1)*h/3f)) allWords.add(ScannedWord(word.value,x,y))
+                    }
+                } finally { if (high !== crop) high.recycle() }
+            } finally { if (crop !== bitmap) crop.recycle() }
+        }
+        if (allWords.isEmpty()) return original
+        val candidate = ReportTableParser.parse(raw.toString(),allWords,bitmap.width)
+        if (candidate.foundCount == 0) return original
+        val merged = reconcilePasses(original,candidate)
+        return merged.copy(warnings=(merged.warnings+"Bölgesel OCR geçişi uygulandı; sonuçları kontrol et.").distinct())
+    }
+
     suspend fun recognize(context: Context, uri: Uri): ReportResult = withContext(Dispatchers.IO) {
         val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty()
         if (mime.equals("application/pdf", ignoreCase = true) ||
@@ -249,7 +295,23 @@ object ExamReportScanner {
             try {
                 val text = processImage(recognizer, InputImage.fromBitmap(bitmap, 0))
                 val original=ReportTableParser.parse(text.text, extractWords(text, yOffset = 0f), bitmap.width)
-                val first = parseEnhanced(recognizer,bitmap,original)
+                val quality = ReportPhotoPreparation.inspect(bitmap)
+                var first = parseEnhanced(recognizer,bitmap,original)
+                if (needsRecovery(first)) {
+                    quality.paper?.let { paper ->
+                        ReportPhotoPreparation.rectify(bitmap,paper)?.let { corrected ->
+                            try {
+                                val t = processImage(recognizer,InputImage.fromBitmap(corrected,0))
+                                val candidate = ReportTableParser.parse(t.text,extractWords(t,0f),corrected.width)
+                                if (candidate.foundCount > 0) {
+                                    first = reconcilePasses(first,candidate).let { it.copy(warnings=(it.warnings+"Belge sınırı ve perspektif düzeltme geçişi uygulandı.").distinct()) }
+                                }
+                            } finally { corrected.recycle() }
+                        }
+                    }
+                    if (first.foundCount > 0) first = recoverRegions(recognizer,bitmap,first)
+                }
+                first = first.copy(warnings=(first.warnings+quality.warnings).distinct())
                 if (first.foundCount > 0 || first.conflictingSubjectKeys.isNotEmpty()) return@withContext first
                 // Missing EXIF or a sideways scan: try bounded alternate orientations only when no scores were found.
                 var best = first
@@ -310,7 +372,7 @@ object ExamReportScanner {
                                 val text = processImage(recognizer, input)
                                 val pageWords = extractWords(text, yOffset = 0f)
                                 val singlePageResult = ReportTableParser.parse(text.text, pageWords, targetW)
-                                pageResults.add(parseEnhanced(recognizer,bitmap,singlePageResult))
+                                pageResults.add(recoverRegions(recognizer,bitmap,parseEnhanced(recognizer,bitmap,singlePageResult)))
 
                                 if (text.text.isNotBlank()) {
                                     if (combinedRaw.isNotEmpty()) combinedRaw.append('\n')

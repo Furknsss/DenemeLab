@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: denemelab-device-${{ github.ref }}
-  cancel-in-progress: true
+  group: denemelab-device-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   migration:
