@@ -312,6 +312,7 @@ fun ExamEntryV3(
     var resultsImage by rememberSaveable(initialPdfUri, initialPhotoUri) { mutableStateOf(initialPdfUri ?: initialPhotoUri) }
     var isPdfDocument by rememberSaveable(initialPdfUri) { mutableStateOf(initialPdfUri != null) }
     var scanNonce by remember { mutableIntStateOf(0) }
+    var manualCrop by rememberSaveable { mutableStateOf<ReportCrop?>(null) }
     var pendingCameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var pendingCameraFile by rememberSaveable { mutableStateOf<File?>(null) }
 
@@ -349,6 +350,7 @@ fun ExamEntryV3(
     fun triggerDocumentScan(uri: Uri, isPdf: Boolean) {
         selectedMethod = "Fotoğraf ile Ekle"
         importedDraft = false
+        manualCrop = null
         reportResult = null
         reportError = null
         reviewedReport = false
@@ -420,7 +422,7 @@ fun ExamEntryV3(
             val parsed = if (isPdfDocument) {
                 ExamReportScanner.recognizePdf(context, uri)
             } else {
-                ExamReportScanner.recognize(context, uri)
+                ExamReportScanner.recognize(context, uri, manualCrop)
             }
             reportResult = parsed
             if (parsed.foundCount == 0) {
@@ -831,6 +833,13 @@ fun ExamEntryV3(
                             documentUri = resultsImage,
                             isPdf = isPdfDocument,
                             report = reportResult,
+                            crop = manualCrop,
+                            onCrop = { next -> if (!readingReport) {
+                                manualCrop = next
+                                importedDraft = false
+                                reviewedReport = false
+                                scanNonce += 1
+                            } },
                             onPickGallery = { if (!readingReport) reportPicker.launch(arrayOf("image/*")) },
                             onTakeCamera = {
                                 if (!readingReport) runCatching {
@@ -1519,12 +1528,16 @@ private fun PhotoImportPanel(
     documentUri: Uri?,
     isPdf: Boolean,
     report: ReportResult?,
+    crop: ReportCrop?,
+    onCrop: (ReportCrop?) -> Unit,
     onPickGallery: () -> Unit,
     onTakeCamera: () -> Unit,
     onPickPdf: () -> Unit,
     onRescan: () -> Unit
 ) {
     var showFullPhoto by remember(documentUri) { mutableStateOf(false) }
+    var showCrop by remember(documentUri) { mutableStateOf(false) }
+    if(showCrop && documentUri!=null && !isPdf) ReportCropDialog(documentUri,crop,onDismiss={showCrop=false},onApply={ next -> showCrop=false; onCrop(next) })
     if (showFullPhoto && documentUri != null && !isPdf) {
         Dialog(onDismissRequest = { showFullPhoto = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(modifier = Modifier.fillMaxWidth(0.98f).fillMaxHeight(0.96f), color = Paper, shape = RoundedCornerShape(24.dp)) {
@@ -1646,7 +1659,10 @@ private fun PhotoImportPanel(
                             .clickable { showFullPhoto = true },
                         contentScale = ContentScale.Fit
                     )
-                    TextButton(onClick = { showFullPhoto = true }) { Text("Belgeyi büyüt ve incele") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { showFullPhoto = true }) { Text("Büyüt ve incele") }
+                        TextButton(onClick = { showCrop = true }) { Text(if(crop==null) "Belgeyi kırp" else "Kırpmayı düzenle") }
+                    }
                 }
             }
             Spacer(Modifier.height(13.dp))
@@ -1737,6 +1753,59 @@ private fun PhotoImportPanel(
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReportCropDialog(uri:Uri, current:ReportCrop?, onDismiss:()->Unit, onApply:(ReportCrop?)->Unit) {
+    var l by remember { mutableFloatStateOf(current?.left?:0f) }
+    var t by remember { mutableFloatStateOf(current?.top?:0f) }
+    var r by remember { mutableFloatStateOf(current?.right?:1f) }
+    var b by remember { mutableFloatStateOf(current?.bottom?:1f) }
+    var aspect by remember { mutableFloatStateOf(0f) }
+    Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)) {
+        Surface(modifier=Modifier.fillMaxWidth(.97f).fillMaxHeight(.95f),shape=RoundedCornerShape(24.dp),color=Paper) {
+            Column(Modifier.fillMaxSize().padding(16.dp)) {
+                Text("Belge okuma alanı",color=Black,fontWeight=FontWeight.Bold,fontSize=20.sp)
+                Text("Kâğıdın tamamını ve tüm ders satırlarını çerçeve içinde tut.",color=Muted,fontSize=12.sp)
+                Row(Modifier.weight(1f).fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.weight(1.2f).fillMaxHeight()) {
+                        AsyncImage(model=uri,contentDescription="Kırpma önizlemesi",modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit,
+                            onSuccess={ state ->
+                                val w=state.result.drawable.intrinsicWidth
+                                val h=state.result.drawable.intrinsicHeight
+                                if(w>0&&h>0) aspect=w.toFloat()/h
+                            })
+                        if(aspect>0f) Canvas(Modifier.fillMaxSize()) {
+                            val w=minOf(size.width,size.height*aspect); val h=w/aspect
+                            val x=(size.width-w)/2; val y=(size.height-h)/2
+                            val x1=x+l*w; val x2=x+r*w; val y1=y+t*h; val y2=y+b*h
+                            val shade=Color.Black.copy(alpha=.55f)
+                            drawRect(shade,Offset(x,y),Size(w,(y1-y).coerceAtLeast(0f)))
+                            drawRect(shade,Offset(x,y2),Size(w,(y+h-y2).coerceAtLeast(0f)))
+                            drawRect(shade,Offset(x,y1),Size((x1-x).coerceAtLeast(0f),y2-y1))
+                            drawRect(shade,Offset(x2,y1),Size((x+w-x2).coerceAtLeast(0f),y2-y1))
+                            drawRect(DlColors.Positive,Offset(x1,y1),Size(x2-x1,y2-y1),style=Stroke(2.dp.toPx()))
+                        }
+                    }
+                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                        Text("Sol kenar",color=Black,fontSize=12.sp)
+                        Slider(value=l,onValueChange={l=it.coerceAtMost(r-.2f).coerceAtLeast(0f)},valueRange=0f..0.8f)
+                        Text("Sağ kenar",color=Black,fontSize=12.sp)
+                        Slider(value=r,onValueChange={r=it.coerceAtLeast(l+.2f).coerceAtMost(1f)},valueRange=.2f..1f)
+                        Text("Üst kenar",color=Black,fontSize=12.sp)
+                        Slider(value=t,onValueChange={t=it.coerceAtMost(b-.2f).coerceAtLeast(0f)},valueRange=0f..0.8f)
+                        Text("Alt kenar",color=Black,fontSize=12.sp)
+                        Slider(value=b,onValueChange={b=it.coerceAtLeast(t+.2f).coerceAtMost(1f)},valueRange=.2f..1f)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+                    TextButton(onClick={l=0f;t=0f;r=1f;b=1f}){Text("Sıfırla")}
+                    TextButton(onClick=onDismiss){Text("Vazgeç")}
+                    Button(onClick={onApply(if(l==0f&&t==0f&&r==1f&&b==1f)null else ReportCrop(l,t,r,b))}){Text("Alanı tara")}
                 }
             }
         }

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.*
@@ -52,6 +53,29 @@ class ReportImportScreenDeviceTest {
                 assertEquals(4, record.blank)
                 assertEquals("Belge OCR + kullanıcı onayı", record.source)
             }
+        } finally { file.delete() }
+    }
+
+    @Test fun restoredDraftRequiresFreshApproval() {
+        val file=DeviceReportFixtures.photo()
+        try {
+            val restoration=StateRestorationTester(compose)
+            restoration.setContent {
+                MaterialTheme {
+                    ExamEntryV3(publishers=emptyList(),isSaving=false,initialPhotoUri=DeviceReportFixtures.uri(file),onDismiss={},onSave={})
+                }
+            }
+            fun waitForReport() {
+                compose.waitUntil(90_000) {
+                    compose.onAllNodesWithText("1/1 ders OCR ile algılandı",substring=true).fetchSemanticsNodes().isNotEmpty()
+                }
+            }
+            waitForReport()
+            compose.onNodeWithTag("ocr_review_checkbox").performScrollTo().performClick().assertIsOn()
+            restoration.emulateSavedInstanceStateRestore()
+            waitForReport()
+            compose.onNodeWithTag("ocr_review_checkbox").performScrollTo().assertIsOff()
+            compose.onNodeWithTag("exam_save").assertIsNotEnabled()
         } finally { file.delete() }
     }
 }

@@ -317,14 +317,17 @@ object ExamReportScanner {
         }
     }.getOrNull()
 
-    suspend fun recognize(context: Context, uri: Uri): ReportResult = withContext(Dispatchers.IO) {
+    suspend fun recognize(context: Context, uri: Uri, crop: ReportCrop? = null): ReportResult = withContext(Dispatchers.IO) {
         val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty()
         if (mime.equals("application/pdf", ignoreCase = true) ||
             uri.toString().lowercase(Locale.ROOT).endsWith(".pdf")
         ) {
             return@withContext recognizePdf(context, uri)
         }
-        val bitmap = decodeUprightPhoto(context, uri)
+        val upright = decodeUprightPhoto(context, uri)
+        val cropRect = crop?.pixelRect(upright.width,upright.height)
+        val bitmap = try { if (cropRect==null) upright else Bitmap.createBitmap(upright,cropRect.left,cropRect.top,cropRect.width(),cropRect.height()) }
+            catch (ex:Throwable) { upright.recycle(); throw ex }
         try {
             val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             try {
@@ -352,14 +355,21 @@ object ExamReportScanner {
                     if (first.foundCount > 0) {
                         // Decode each original-resolution strip if EXIF requires no coordinate transform.
                         // Keep the bounded upright bitmap fallback for rotated/unsupported encodings.
-                        val decoder = openUprightRegionDecoder(context,uri,bitmap)
+                        val decoder = if (cropRect==null) openUprightRegionDecoder(context,uri,bitmap) else null
                         try { first = recoverRegions(recognizer,bitmap,first,decoder) }
                         finally { decoder?.recycle() }
                     }
                 }
-                first = first.copy(warnings=(first.warnings+quality.warnings).distinct(),
-                    sourceRows = sourceRows(text,first,bitmap.width,bitmap.height),
-                    sourceAspectRatio = bitmap.width.toFloat()/bitmap.height)
+                val rows = sourceRows(text,first,bitmap.width,bitmap.height).map { row ->
+                    if (cropRect==null) row else row.copy(
+                        left=(cropRect.left+row.left*bitmap.width)/upright.width,
+                        right=(cropRect.left+row.right*bitmap.width)/upright.width,
+                        top=(cropRect.top+row.top*bitmap.height)/upright.height,
+                        bottom=(cropRect.top+row.bottom*bitmap.height)/upright.height)
+                }
+                first = first.copy(warnings=(first.warnings+quality.warnings+if(cropRect!=null) listOf("Elle seçilen belge alanı okundu.") else emptyList()).distinct(),
+                    sourceRows = rows,
+                    sourceAspectRatio = upright.width.toFloat()/upright.height)
                 if (first.foundCount > 0 || first.conflictingSubjectKeys.isNotEmpty()) return@withContext first
                 // Missing EXIF or a sideways scan: try bounded alternate orientations only when no scores were found.
                 var best = first.copy(sourceRows = emptyList(), sourceAspectRatio = 0f)
@@ -379,7 +389,8 @@ object ExamReportScanner {
                 recognizer.close()
             }
         } finally {
-            bitmap.recycle()
+            if(bitmap !== upright) bitmap.recycle()
+            upright.recycle()
         }
     }
 

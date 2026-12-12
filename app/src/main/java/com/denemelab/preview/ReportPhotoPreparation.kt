@@ -9,6 +9,19 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
+/** Normalized user-selected crop in the upright source image. */
+data class ReportCrop(val left: Float=0f,val top: Float=0f,val right: Float=1f,val bottom: Float=1f):java.io.Serializable {
+    init {
+        require(left in 0f..1f && top in 0f..1f && right in 0f..1f && bottom in 0f..1f)
+        require(right-left >= .19f && bottom-top >= .19f)
+    }
+    fun pixelRect(width:Int,height:Int):android.graphics.Rect {
+        require(width>0 && height>0)
+        val x=(left*width).toInt().coerceIn(0,width-1)
+        val y=(top*height).toInt().coerceIn(0,height-1)
+        return android.graphics.Rect(x,y,(right*width).roundToInt().coerceIn(x+1,width),(bottom*height).roundToInt().coerceIn(y+1,height))
+    }
+}
 /** Advisory image checks; never reject an otherwise readable exam based on heuristics. */
 object ReportPhotoPreparation {
     data class Point(val x: Float, val y: Float)

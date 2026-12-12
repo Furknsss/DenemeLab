@@ -52,7 +52,7 @@ internal object DeviceReportFixtures {
         } finally { raw.recycle(); image.recycle() }
     }
     fun photo(lines: List<String> = rows, angle: Float = 0f, background: Int = Color.WHITE): File {
-        val raw = Bitmap.createBitmap(1600, 1000, Bitmap.Config.ARGB_8888)
+        val raw = Bitmap.createBitmap(1600, maxOf(1000, 124*(lines.size+1)), Bitmap.Config.ARGB_8888)
         draw(Canvas(raw), lines, 62f, background)
         val image = if (angle == 0f) raw else Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height,
             Matrix().apply { setRotate(angle) }, true)
@@ -81,8 +81,8 @@ internal object DeviceReportFixtures {
 
 @RunWith(AndroidJUnit4::class)
 class ReportOcrDeviceTest {
-    private fun scan(file: File): ReportResult = try {
-        runBlocking { withTimeout(90_000) { ExamReportScanner.recognize(DeviceReportFixtures.context, DeviceReportFixtures.uri(file)) } }
+    private fun scan(file: File, crop:ReportCrop?=null): ReportResult = try {
+        runBlocking { withTimeout(90_000) { ExamReportScanner.recognize(DeviceReportFixtures.context, DeviceReportFixtures.uri(file),crop) } }
     } finally { file.delete() }
 
     private fun assertYdt(result: ReportResult) {
@@ -98,6 +98,7 @@ class ReportOcrDeviceTest {
     @Test fun actualLowContrastPaperRecognizesExactCounts() = assertYdt(scan(DeviceReportFixtures.photo(background = Color.LTGRAY)))
     @Test fun actualPdfRendersAndRecognizesExactCounts() = assertYdt(scan(DeviceReportFixtures.pdf()))
     @Test fun actualPerspectivePhotoPreservesScores() = assertYdt(scan(DeviceReportFixtures.perspectivePhoto()))
+    @Test fun actualManualCropReadsOnlySelectedRegion() = assertYdt(scan(DeviceReportFixtures.photo(),ReportCrop(bottom=.6f)))
     @Test fun actualReorderedColumnsPreserveExactCounts() = assertYdt(scan(DeviceReportFixtures.photo(listOf("345 YDT DENEME", "Ders Soru Bos Dogru Yanlis", "Yabancı Dil 80 4 70 6"))))
     @Test fun actualFourGroupTytUsesKnownGroups() {
         val r=scan(DeviceReportFixtures.photo(listOf("OZDEBIR TYT DENEME", "Türkçe 40 30 5", "Sosyal Bilimler 20 15 3", "Temel Matematik 40 24 6", "Fen Bilimleri 20 12 5")))
