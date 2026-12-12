@@ -222,7 +222,7 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
     var showStatisticsDetails by remember { mutableStateOf(false) }
     var showAddExam by rememberSaveable { mutableStateOf(false) }
     var editingExamId by rememberSaveable { mutableStateOf<Long?>(null) }
-    val editingExamId = exam.ids.firstOrNull { it.id == editingExamId }
+    val editingExam = exams.firstOrNull { it.id == editingExamId }
     var pendingPdfUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var pendingChronometer by remember { mutableStateOf<ChronometerResult?>(null) }
     var showChronometerDialog by remember { mutableStateOf(false) }
@@ -653,7 +653,7 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
             onDismiss = { openedExam = null },
             onEdit = { exam ->
                 openedExam = null
-                editingExam = exam
+                editingExamId = exam.id
                 pendingPdfUri = null
                 pendingChronometer = null
                 showAddExam = true
