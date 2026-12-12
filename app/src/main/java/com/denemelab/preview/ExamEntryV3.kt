@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -205,12 +206,13 @@ fun ExamEntryV3(
     editingExam: ExamRecord? = null,
     initialPdfUri: Uri? = null,
     initialChronometer: ChronometerResult? = null,
+    initialPhotoUri: Uri? = null,
     onDismiss: () -> Unit,
     onSave: (ExamEntrySubmission) -> Unit
 ) {
     val context = LocalContext.current
-    var selectedMethod by remember(editingExam, initialPdfUri) {
-        mutableStateOf(if (initialPdfUri != null) "Fotoğraf ile Ekle" else "Manuel Ekle")
+    var selectedMethod by remember(editingExam, initialPdfUri, initialPhotoUri) {
+        mutableStateOf(if (initialPdfUri != null || initialPhotoUri != null) "Fotoğraf ile Ekle" else "Manuel Ekle")
     }
     var examName by remember(editingExam) { mutableStateOf(editingExam?.name.orEmpty()) }
     var publisherName by remember(editingExam) { mutableStateOf(editingExam?.publisher.orEmpty()) }
@@ -277,7 +279,7 @@ fun ExamEntryV3(
         if (uri != null) newLogo = uri
     }
 
-    var resultsImage by remember(initialPdfUri) { mutableStateOf(initialPdfUri) }
+    var resultsImage by remember(initialPdfUri, initialPhotoUri) { mutableStateOf(initialPdfUri ?: initialPhotoUri) }
     var isPdfDocument by remember(initialPdfUri) { mutableStateOf(initialPdfUri != null) }
     var scanNonce by remember { mutableIntStateOf(0) }
     var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
@@ -1048,6 +1050,7 @@ fun ExamEntryV3(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
                                 checked = reviewedReport,
+                                modifier = Modifier.testTag("ocr_review_checkbox"),
                                 onCheckedChange = { reviewedReport = it },
                                 colors = CheckboxDefaults.colors(checkedColor = Black)
                             )
@@ -1217,7 +1220,7 @@ fun ExamEntryV3(
                         enabled = saveEnabled,
                         color = if (saveEnabled) Black else Hairline,
                         shape = RoundedCornerShape(17.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().testTag("exam_save")
                     ) {
                         Text(
                             text = when {
