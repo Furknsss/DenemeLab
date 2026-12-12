@@ -24,6 +24,9 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Analytics
+import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -348,7 +351,19 @@ fun ProHomeScreen(exams:List<ExamRecord>,appearance:ProAppearance,reduceMotion:B
                         }
                     }
                 }
-                if(last==null) item { ProPanel(p){ProHeading("İlk denemenle başla","Analizlerin kayıtlı gerçek verilerden oluşacak.",p);Button(onClick=onAdd){Text("İlk denemeyi ekle")}} }
+                if(last==null) {
+                    item { ProPanel(p){
+                        ProTitle("KİŞİSEL ÇALIŞMA ALANIN",p)
+                        Text("İlk denemenle başla",fontSize=30.sp,fontWeight=FontWeight.Bold,color=p.ink)
+                        Text("Sonuç belgesini fotoğraf veya PDF olarak ekle. Gerçek denemelerin geldikçe grafikler ve konu analizleri oluşur.",color=p.muted,fontSize=14.sp,lineHeight=21.sp)
+                        Row(horizontalArrangement=Arrangement.spacedBy(10.dp)){
+                            listOf("1 · Ekle","2 · Doğrula","3 · İncele").forEach{label->Box(Modifier.weight(1f).background(p.raised,RoundedCornerShape(10.dp)).padding(12.dp)){Text(label,color=p.ink,fontSize=12.sp,fontWeight=FontWeight.Medium)}}
+                        }
+                        Button(onClick=onAdd){Text("İlk denemeyi ekle")}
+                    } }
+                    item { ProPair(wide,p,{ProPanel(p){Icon(Icons.Rounded.Analytics,null,tint=p.ink);ProHeading("Performans merkezi","Net, konu ve kayıp analizi",p);TextButton(onClick={onNavigate(2)}){Text("Analizi keşfet")}}},{ProPanel(p){Icon(Icons.Rounded.Bookmarks,null,tint=p.ink);ProHeading("Soru bankası","Yanlışlarını ve çözümlerini düzenle",p);TextButton(onClick={onNavigate(4)}){Text("Soru bankasını aç")}}}) }
+                    item { ProPanel(p){Icon(Icons.Rounded.Timeline,null,tint=p.ink);ProHeading("Hedef ve gelişim","Kendi hedefini belirle; yeterli kayıt oluşunca ilerlemeni izle.",p);TextButton(onClick={onNavigate(3)}){Text("İstatistikleri aç")}} }
+                }
                 else {
                     val score=ProAnalysisModel.value(last)
                     val prev=recent.dropLast(1).lastOrNull()?.let{score-ProAnalysisModel.value(it)}
@@ -370,6 +385,7 @@ fun ProHomeScreen(exams:List<ExamRecord>,appearance:ProAppearance,reduceMotion:B
                     item {ProPanel(p){ProHeading("Net eğilimi",last.examType+" · "+if(last.category=="Branş")last.subject else last.track.ifBlank{"Genel"},p);ProTrend(recent,p,reduceMotion,onExam)}}
                     item {ProPair(wide,p,{ProPanel(p){ProHeading("Performans merkezi","Konu, süre, istikrar ve net kaybı.",p);Button(onClick={onNavigate(2)}){Text("Analizi aç")}}},{ProPanel(p){ProHeading("İstatistiklerim","Kişisel hedef, performans geçmişi ve ölçümler.",p);OutlinedButton(onClick={onNavigate(3)}){Text("İstatistikleri aç")}}})}
                 }
+                if(last!=null)item{ProPanel(p){ProHeading("Soru bankası","Denemelerde karşılaştığın soruları ve tekrarlarını düzenle.",p);TextButton(onClick={onNavigate(4)}){Text("Soru bankasını aç")}}}
                 if(valid.size!=snapshot.size)item{Text("Arşivdeki "+(snapshot.size-valid.size)+" kayıt özet hesaplamasına alınmadı; kayıtlar korunuyor.",color=p.muted,fontSize=12.sp)}
             }
         }

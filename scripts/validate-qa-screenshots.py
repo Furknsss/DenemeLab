@@ -4,7 +4,7 @@ from pathlib import Path
 root = Path("qa-artifacts")
 required = ["app-landscape.png", "app-portrait.png", "qa-ocr-review.png"] + [
     "qa-pro-" + name + ".png" for name in
-    ["black", "white", "graphite", "topics", "compare", "lab", "home", "archive", "statistics"]
+    ["black", "white", "graphite", "topics", "compare", "lab", "home", "archive", "statistics", "question-bank", "native-entry"]
 ]
 errors = []
 for name in required:

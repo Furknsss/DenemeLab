@@ -9,7 +9,22 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.Image
+import androidx.compose.ui.res.painterResource
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -100,18 +115,20 @@ private val TABS = listOf(
     NavTab("Anasayfa", Icons.Rounded.Home),
     NavTab("Denemeler", Icons.Rounded.Description),
     NavTab("Analiz", Icons.Rounded.Analytics),
-    NavTab("İstatistiklerim", Icons.Rounded.Timeline)
+    NavTab("İstatistiklerim", Icons.Rounded.Timeline),
+    NavTab("Soru bankası", Icons.Rounded.Bookmarks)
 )
 
 class PremiumActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = AndroidColor.rgb(248, 248, 248)
-        window.navigationBarColor = AndroidColor.rgb(248, 248, 248)
-        @Suppress("DEPRECATION")
-        window.decorView.systemUiVisibility =
-            android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
-            android.view.View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        val palette=ProPalette.of(ProPreferences.load(this))
+        window.statusBarColor = if(palette.dark)AndroidColor.BLACK else AndroidColor.rgb(248,248,248)
+        window.navigationBarColor = window.statusBarColor
+        androidx.core.view.WindowCompat.getInsetsController(window,window.decorView).apply {
+            isAppearanceLightStatusBars=!palette.dark
+            isAppearanceLightNavigationBars=!palette.dark
+        }
         setContent { DenemeLabApp() }
     }
 }
@@ -150,20 +167,29 @@ private fun DenemeLabApp() {
     }
     val initial = loaded
     if (initial == null || initial.isFailure) {
-        MaterialTheme(colorScheme = lightColorScheme(primary = Ink, background = Light, surface = Color.White)) {
-            Column(Modifier.fillMaxSize().background(Light).statusBarsPadding().navigationBarsPadding().padding(24.dp),
+        val startup=remember { ProPalette.of(ProPreferences.load(context)) }
+        val reduce=remember { LocalData.reduceMotion(context) }
+        var revealed by remember { mutableStateOf(reduce) }
+        LaunchedEffect(Unit){revealed=true}
+        val scale by animateFloatAsState(if(revealed)1f else .94f,if(reduce)snap() else spring(dampingRatio=1f,stiffness=120f),label="startupScale")
+        MaterialTheme(colorScheme = startup.scheme()) {
+            Column(Modifier.fillMaxSize().background(startup.background).statusBarsPadding().navigationBarsPadding().padding(24.dp),
                 verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("DenemeLab X", color = Ink, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Surface(Modifier.size(80.dp).graphicsLayer{scaleX=scale;scaleY=scale},shape=RoundedCornerShape(22.dp),color=Color.White) {
+                    Image(painterResource(R.drawable.ic_denemelab),contentDescription="DenemeLab",modifier=Modifier.padding(12.dp))
+                }
+                Spacer(Modifier.height(16.dp))
+                Text("DenemeLab X", color = startup.ink, fontSize = 28.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(18.dp))
                 if (initial == null) {
-                    CircularProgressIndicator(color = Ink)
+                    CircularProgressIndicator(color = startup.ink)
                     Spacer(Modifier.height(12.dp))
-                    Text("Deneme arşivi doğrulanıyor", color = Grey, fontSize = 13.sp)
+                    Text("Deneme arşivi doğrulanıyor", color = startup.muted, fontSize = 13.sp)
                 } else {
-                    Text("Arşiv güvenlik modu", color = Ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Arşiv güvenlik modu", color = startup.ink, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(8.dp))
                     Text("Arşiv eksiksiz okunamadığı için boş veya hatalı bir deneme listesi açılmadı. Mevcut dosyalar otomatik silinmedi.",
-                        color = Grey, fontSize = 13.sp, lineHeight = 19.sp, textAlign = TextAlign.Center)
+                        color = startup.muted, fontSize = 13.sp, lineHeight = 19.sp, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(18.dp))
                     TextButton(enabled = !recoveryWorking, onClick = { export.launch("denemelab_arsiv_kurtarma.json") }) {
                         Text("Ham kurtarma kopyasını kaydet")
@@ -172,7 +198,7 @@ private fun DenemeLabApp() {
                         Text("Doğrulanmış JSON yedeğinden kurtar")
                     }
                     TextButton(enabled = !recoveryWorking, onClick = { attempt++ }) { Text("Tekrar kontrol et") }
-                    if (recoveryStatus.isNotBlank()) Text(recoveryStatus, color = Grey, fontSize = 12.sp)
+                    if (recoveryStatus.isNotBlank()) Text(recoveryStatus, color = startup.muted, fontSize = 12.sp)
                 }
             }
             pendingRestore?.let { uri ->
@@ -222,6 +248,7 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
     var showAtlasDialog by remember { mutableStateOf(false) }
     var openSelectedDetail by remember { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val screenState=rememberSaveableStateHolder()
     var showStatisticsDetails by remember { mutableStateOf(false) }
     var showAddExam by rememberSaveable { mutableStateOf(false) }
     var editingExamId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -300,7 +327,7 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
         ) {
             val wide = maxWidth >= 840.dp
             Row(Modifier.fillMaxSize()) {
-            if(wide) ProNavigationRail(tab, { tab = it }, chrome)
+            if(wide) ProNavigationRail(tab, { tab = it }, chrome,reduceMotion)
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 ProfileTopBar(
                     title = TABS[tab].title,
@@ -309,7 +336,7 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
                     appearance = proAppearance,
                     onAppearance = { proAppearance = it; ProPreferences.save(context,it) },
                     showAddExam = tab == 1,
-                    showAddQuestion = false,
+                    showAddQuestion = tab == 4,
                     onAddExam = {
                         editingExamId = null
                         pendingPdfUri = null
@@ -323,11 +350,17 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
                     onProfile = { showProfileDialog = true },
                     onSettings = { showSettingsDialog = true }
                 )
-                Crossfade(
+                AnimatedContent(
                     targetState = tab,
-                    animationSpec = tween(if (reduceMotion) 0 else 190),
+                    modifier=Modifier.weight(1f).fillMaxWidth(),
+                    transitionSpec={
+                        if(reduceMotion) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                        else (fadeIn(tween(220))+slideInVertically(tween(220)){it/30}) togetherWith
+                            (fadeOut(tween(110))+slideOutVertically(tween(110)){-it/50})
+                    },
                     label = "DenemeLabSection"
                 ) { selected ->
+                    screenState.SaveableStateProvider(selected) {
                     when (selected) {
                         0 -> ProHomeScreen(
                             exams = exams,
@@ -453,6 +486,7 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
                                 }
                             }
                         )
+                    }
                     }
                 }
             }
@@ -707,17 +741,19 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
 }
 
 @Composable
-private fun ProNavigationRail(selected:Int,onSelect:(Int)->Unit,chrome:ProPalette) {
+private fun ProNavigationRail(selected:Int,onSelect:(Int)->Unit,chrome:ProPalette,reduceMotion:Boolean) {
     Surface(Modifier.width(92.dp).fillMaxHeight(),color=chrome.panel,border=BorderStroke(1.dp,chrome.line)) {
         Column(Modifier.padding(horizontal=8.dp,vertical=18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Text("DL / X",fontSize=13.sp,fontWeight=FontWeight.Bold,color=chrome.ink)
             Spacer(Modifier.height(14.dp))
             TABS.forEachIndexed { i,entry ->
                 val active=i==selected
-                Surface(onClick={onSelect(i)},shape=RoundedCornerShape(17.dp),color=if(active)chrome.ink else chrome.panel,modifier=Modifier.fillMaxWidth().semantics{contentDescription=entry.title}) {
+                val bg by animateColorAsState(if(active)chrome.ink else chrome.panel,if(reduceMotion)snap() else tween(180),label="railBackground")
+                val fg by animateColorAsState(if(active)chrome.background else chrome.muted,if(reduceMotion)snap() else tween(180),label="railForeground")
+                Surface(onClick={onSelect(i)},shape=RoundedCornerShape(17.dp),color=bg,modifier=Modifier.fillMaxWidth().testTag("nav_"+i).semantics{contentDescription=entry.title;this.selected=active}) {
                     Column(Modifier.padding(vertical=13.dp,horizontal=3.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(7.dp)) {
-                        Icon(entry.icon,entry.title,tint=if(active)chrome.background else chrome.muted,modifier=Modifier.size(23.dp))
-                        Text(entry.title,color=if(active)chrome.background else chrome.muted,fontSize=9.sp,textAlign=TextAlign.Center,maxLines=2)
+                        Icon(entry.icon,entry.title,tint=fg,modifier=Modifier.size(23.dp))
+                        Text(entry.title,color=fg,fontSize=10.sp,textAlign=TextAlign.Center,maxLines=2)
                     }
                 }
             }
@@ -751,7 +787,7 @@ private fun FloatingDock(
             TABS.forEachIndexed { index, entry ->
                 val active = selected == index
                 val dimension by animateDpAsState(
-                    targetValue = if (active) 57.dp else 47.dp,
+                    targetValue = if (active) 55.dp else 48.dp,
                     animationSpec = tween(if (reduceMotion) 0 else 200),
                     label = "DockIconSize"
                 )
@@ -759,7 +795,8 @@ private fun FloatingDock(
                     onClick = { onSelect(index) },
                     modifier = Modifier
                         .size(dimension)
-                        .semantics { contentDescription = entry.title },
+                        .testTag("nav_"+index)
+                        .semantics { contentDescription = entry.title; this.selected=active },
                     shape = CircleShape,
                     color = if (active) chrome.ink else chrome.panel
                 ) {
