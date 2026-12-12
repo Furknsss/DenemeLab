@@ -2,15 +2,15 @@ name: DenemeLab Android APK
 
 on:
   push:
-    branches: [main, feat/analysis-topic-simulator-v08, feature/denemelab-x-analytics-core]
+    branches: [main, feat/analysis-topic-simulator-v08, feature/denemelab-x-analytics-core, fix/ocr-import-hardening-20261212]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: denemelab-apk-${{ github.ref }}
-  cancel-in-progress: true
+  group: denemelab-apk-${{ github.sha }}
+  cancel-in-progress: false
 
 jobs:
   build:

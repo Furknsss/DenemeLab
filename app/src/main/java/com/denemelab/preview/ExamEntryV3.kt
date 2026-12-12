@@ -11,6 +11,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -30,11 +35,19 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +68,29 @@ private val Muted = DlColors.Muted
 private val Hairline = DlColors.Border
 private val Paper = DlColors.Surface
 private val Soft = DlColors.Subtle
+
+private val ScoresDraftSaver = listSaver<SnapshotStateMap<String, Pair<Int,Int>>, String>(
+    save = { map -> map.flatMap { (key,pair) -> listOf(key,pair.first.toString(),pair.second.toString()) } },
+    restore = { items -> mutableStateMapOf<String,Pair<Int,Int>>().apply {
+        items.chunked(3).filter { it.size==3 }.forEach { put(it[0],it[1].toInt() to it[2].toInt()) }
+    } }
+)
+private val DurationDraftSaver = listSaver<SnapshotStateMap<String,Int>,String>(
+    save = { map -> map.flatMap { (key,value) -> listOf(key,value.toString()) } },
+    restore = { items -> mutableStateMapOf<String,Int>().apply { items.chunked(2).filter { it.size==2 }.forEach { put(it[0],it[1].toInt()) } } }
+)
+private val IssueDraftSaver = listSaver<SnapshotStateList<ExamTopicIssue>,String>(
+    save = { rows -> rows.flatMap { listOf(it.lessonKey,it.lessonName,it.topic,it.kind,it.count.toString(),it.reason,it.provenance) } },
+    restore = { items -> mutableStateListOf<ExamTopicIssue>().apply {
+        items.chunked(7).filter { it.size==7 }.forEach { add(ExamTopicIssue(it[0],it[1],it[2],it[3],it[4].toInt(),it[5],it[6])) }
+    } }
+)
+private val OutcomeDraftSaver = listSaver<SnapshotStateList<TopicOutcome>,String>(
+    save = { rows -> rows.flatMap { listOf(it.lessonKey,it.lessonName,it.topic,it.correct.toString(),it.wrong.toString(),it.blank.toString(),it.provenance) } },
+    restore = { items -> mutableStateListOf<TopicOutcome>().apply {
+        items.chunked(7).filter { it.size==7 }.forEach { add(TopicOutcome(it[0],it[1],it[2],it[3].toInt(),it[4].toInt(),it[5].toInt(),it[6])) }
+    } }
+)
 
 data class ExamEntrySubmission(
     val exam: ExamRecord,
@@ -113,11 +149,12 @@ object ExamEntryLogic {
     /**
      * Valid lesson keys for the current `(category, examType, track)` configuration.
      */
-    fun allowedLessonKeys(category: String, examType: String, track: String): Set<String> =
+    fun allowedLessonKeys(category: String, examType: String, track: String, fourGroupTyt: Boolean = false): Set<String> =
         if (category == "Branş") {
             setOf("branch")
         } else {
-            ExamStructure.subjectsForEntry(examType, if (examType == "AYT") track else "")
+            (if (examType == "TYT" && fourGroupTyt) ExamStructure.tyt else
+                ExamStructure.subjectsForEntry(examType, if (examType == "AYT") track else ""))
                 .map { it.key }
                 .toSet()
         }
@@ -126,9 +163,10 @@ object ExamEntryLogic {
         issues: List<ExamTopicIssue>,
         category: String,
         examType: String,
-        track: String
+        track: String,
+        fourGroupTyt: Boolean = false
     ): List<ExamTopicIssue> {
-        val allowed = allowedLessonKeys(category, examType, track)
+        val allowed = allowedLessonKeys(category, examType, track, fourGroupTyt)
         return issues.filter { it.lessonKey in allowed }
     }
 
@@ -136,10 +174,11 @@ object ExamEntryLogic {
         outcomes: List<TopicOutcome>,
         category: String,
         examType: String,
-        track: String
+        track: String,
+        fourGroupTyt: Boolean = false
     ): List<TopicOutcome> {
         if (category == "Branş") return emptyList()
-        val allowed = allowedLessonKeys(category, examType, track)
+        val allowed = allowedLessonKeys(category, examType, track, fourGroupTyt)
         return outcomes.filter { it.lessonKey in allowed }
     }
 
@@ -197,33 +236,34 @@ fun ExamEntryV3(
     editingExam: ExamRecord? = null,
     initialPdfUri: Uri? = null,
     initialChronometer: ChronometerResult? = null,
+    initialPhotoUri: Uri? = null,
     onDismiss: () -> Unit,
     onSave: (ExamEntrySubmission) -> Unit
 ) {
     val context = LocalContext.current
-    var selectedMethod by remember(editingExam, initialPdfUri) {
-        mutableStateOf(if (initialPdfUri != null) "Fotoğraf ile Ekle" else "Manuel Ekle")
+    var selectedMethod by rememberSaveable(editingExam, initialPdfUri, initialPhotoUri) {
+        mutableStateOf(if (initialPdfUri != null || initialPhotoUri != null) "Fotoğraf ile Ekle" else "Manuel Ekle")
     }
-    var examName by remember(editingExam) { mutableStateOf(editingExam?.name.orEmpty()) }
-    var publisherName by remember(editingExam) { mutableStateOf(editingExam?.publisher.orEmpty()) }
-    var newLogo by remember { mutableStateOf<Uri?>(null) }
-    var examCategory by remember(editingExam, initialChronometer) {
+    var examName by rememberSaveable(editingExam) { mutableStateOf(editingExam?.name.orEmpty()) }
+    var publisherName by rememberSaveable(editingExam) { mutableStateOf(editingExam?.publisher.orEmpty()) }
+    var newLogo by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var examCategory by rememberSaveable(editingExam, initialChronometer) {
         mutableStateOf(editingExam?.category ?: initialChronometer?.category ?: "Genel")
     }
-    var examType by remember(editingExam, initialChronometer) {
+    var examType by rememberSaveable(editingExam, initialChronometer) {
         mutableStateOf(editingExam?.examType ?: initialChronometer?.examType ?: "TYT")
     }
-    var track by remember(editingExam, initialChronometer) {
+    var track by rememberSaveable(editingExam, initialChronometer) {
         mutableStateOf(
             editingExam?.track?.takeIf { it.isNotBlank() }
                 ?: initialChronometer?.track?.takeIf { it.isNotBlank() }
                 ?: "SAY"
         )
     }
-    var branchSubject by remember(editingExam, initialChronometer) {
+    var branchSubject by rememberSaveable(editingExam, initialChronometer) {
         mutableStateOf(editingExam?.subject ?: initialChronometer?.branchSubject.orEmpty())
     }
-    var branchCount by remember(editingExam) {
+    var branchCount by rememberSaveable(editingExam) {
         mutableStateOf(
             if (editingExam != null && editingExam.category == "Branş") {
                 (editingExam.correct + editingExam.wrong + editingExam.blank).coerceIn(1, 120).toString()
@@ -232,29 +272,29 @@ fun ExamEntryV3(
             }
         )
     }
-    var branchCorrect by remember(editingExam) {
+    var branchCorrect by rememberSaveable(editingExam) {
         mutableIntStateOf(if (editingExam?.category == "Branş") editingExam.correct else 0)
     }
-    var branchWrong by remember(editingExam) {
+    var branchWrong by rememberSaveable(editingExam) {
         mutableIntStateOf(if (editingExam?.category == "Branş") editingExam.wrong else 0)
     }
-    var mood by remember(editingExam) { mutableStateOf(editingExam?.mood ?: "Normal") }
-    var difficulty by remember(editingExam) { mutableStateOf(editingExam?.difficulty ?: "Belirtilmedi") }
+    var mood by rememberSaveable(editingExam) { mutableStateOf(editingExam?.mood ?: "Normal") }
+    var difficulty by rememberSaveable(editingExam) { mutableStateOf(editingExam?.difficulty ?: "Belirtilmedi") }
 
     val initialDurationSec = editingExam?.durationSeconds ?: initialChronometer?.totalSeconds ?: 0
-    var durationMinutesText by remember(editingExam, initialChronometer) {
+    var durationMinutesText by rememberSaveable(editingExam, initialChronometer) {
         mutableStateOf(if (initialDurationSec > 0) ((initialDurationSec + 30) / 60).coerceAtLeast(1).toString() else "")
     }
-    var exactDurationSeconds by remember(editingExam, initialChronometer) {
+    var exactDurationSeconds by rememberSaveable(editingExam, initialChronometer) {
         mutableIntStateOf(initialDurationSec)
     }
-    val lessonDurations = remember(editingExam, initialChronometer) {
+    val lessonDurations = rememberSaveable(editingExam, initialChronometer, saver = DurationDraftSaver) {
         mutableStateMapOf<String, Int>().apply {
             putAll(editingExam?.lessonDurationsSec ?: initialChronometer?.lessonDurationsSec.orEmpty())
         }
     }
 
-    var examDate by remember(editingExam) {
+    var examDate by rememberSaveable(editingExam) {
         mutableLongStateOf(
             editingExam?.examDate ?: Calendar.getInstance().apply {
                 set(Calendar.HOUR_OF_DAY, 0)
@@ -269,24 +309,27 @@ fun ExamEntryV3(
         if (uri != null) newLogo = uri
     }
 
-    var resultsImage by remember(initialPdfUri) { mutableStateOf(initialPdfUri) }
-    var isPdfDocument by remember(initialPdfUri) { mutableStateOf(initialPdfUri != null) }
+    var resultsImage by rememberSaveable(initialPdfUri, initialPhotoUri) { mutableStateOf(initialPdfUri ?: initialPhotoUri) }
+    var isPdfDocument by rememberSaveable(initialPdfUri) { mutableStateOf(initialPdfUri != null) }
     var scanNonce by remember { mutableIntStateOf(0) }
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
-    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+    var manualCrop by rememberSaveable { mutableStateOf<ReportCrop?>(null) }
+    var pendingCameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var pendingCameraFile by rememberSaveable { mutableStateOf<File?>(null) }
 
+    // Scores survive recreation; approval never does. Re-read the source without overwriting restored edits.
+    var importedDraft by rememberSaveable { mutableStateOf(false) }
     var reportResult by remember { mutableStateOf<ReportResult?>(null) }
     var reportError by remember { mutableStateOf<String?>(null) }
     var readingReport by remember { mutableStateOf(false) }
     var reviewedReport by remember { mutableStateOf(false) }
     val verifiedKeys = remember { mutableStateMapOf<String, Boolean>() }
 
-    val issueItems = remember(editingExam) {
+    val issueItems = rememberSaveable(editingExam, saver = IssueDraftSaver) {
         mutableStateListOf<ExamTopicIssue>().apply {
             if (editingExam != null) addAll(editingExam.topicIssues)
         }
     }
-    val successItems = remember(editingExam) {
+    val successItems = rememberSaveable(editingExam, saver = OutcomeDraftSaver) {
         mutableStateListOf<TopicOutcome>().apply {
             if (editingExam != null) addAll(editingExam.topicOutcomes)
         }
@@ -294,8 +337,8 @@ fun ExamEntryV3(
     var editingIssue by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
 
-    var fourGroupTyt by remember(editingExam) { mutableStateOf(editingExam?.let { it.examType == "TYT" && it.parts.size == 4 } == true) }
-    val numbers = remember(editingExam) {
+    var fourGroupTyt by rememberSaveable(editingExam) { mutableStateOf(editingExam?.let { it.examType == "TYT" && it.parts.size == 4 } == true) }
+    val numbers = rememberSaveable(editingExam, saver = ScoresDraftSaver) {
         mutableStateMapOf<String, Pair<Int, Int>>().apply {
             if (editingExam != null && editingExam.parts.isNotEmpty()) {
                 val rawMap = editingExam.parts.associate { it.key to (it.correct to it.wrong) }
@@ -306,25 +349,28 @@ fun ExamEntryV3(
 
     fun triggerDocumentScan(uri: Uri, isPdf: Boolean) {
         selectedMethod = "Fotoğraf ile Ekle"
+        importedDraft = false
+        manualCrop = null
         reportResult = null
         reportError = null
         reviewedReport = false
         verifiedKeys.clear()
-        issueItems.clear()
-        successItems.clear()
+        // Keep the existing draft until a new OCR result is available.
         isPdfDocument = isPdf
         resultsImage = uri
         scanNonce += 1
     }
 
-    val reportPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val reportPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             triggerDocumentScan(uri, isPdf = false)
         }
     }
 
-    val pdfReportPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val pdfReportPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             triggerDocumentScan(uri, isPdf = true)
         }
     }
@@ -339,8 +385,8 @@ fun ExamEntryV3(
     }
 
     // F09: Whenever examCategory, examType, track, or branchSubject changes, prune stale issues & outcomes
-    LaunchedEffect(examCategory, examType, track, branchSubject) {
-        val prunedIssues = ExamEntryLogic.pruneStaleIssues(issueItems.toList(), examCategory, examType, track)
+    LaunchedEffect(examCategory, examType, track, branchSubject, fourGroupTyt) {
+        val prunedIssues = ExamEntryLogic.pruneStaleIssues(issueItems.toList(), examCategory, examType, track, fourGroupTyt)
             .map { issue ->
                 if (examCategory == "Branş" && issue.lessonKey == "branch") {
                     issue.copy(lessonName = branchSubject.ifBlank { "Branş" })
@@ -352,7 +398,7 @@ fun ExamEntryV3(
             issueItems.clear()
             issueItems.addAll(prunedIssues)
         }
-        val prunedOutcomes = ExamEntryLogic.pruneStaleOutcomes(successItems.toList(), examCategory, examType, track)
+        val prunedOutcomes = ExamEntryLogic.pruneStaleOutcomes(successItems.toList(), examCategory, examType, track, fourGroupTyt)
         if (prunedOutcomes != successItems.toList()) {
             successItems.clear()
             successItems.addAll(prunedOutcomes)
@@ -368,14 +414,30 @@ fun ExamEntryV3(
         val uri = resultsImage ?: return@LaunchedEffect
         if (selectedMethod != "Fotoğraf ile Ekle") return@LaunchedEffect
         readingReport = true
+        reviewedReport = false
+        verifiedKeys.clear()
+        reportResult = null
         reportError = null
         try {
             val parsed = if (isPdfDocument) {
                 ExamReportScanner.recognizePdf(context, uri)
             } else {
-                ExamReportScanner.recognize(context, uri)
+                ExamReportScanner.recognize(context, uri, manualCrop)
             }
             reportResult = parsed
+            if (parsed.foundCount == 0) {
+                reportError = "Güvenilir ders satırı bulunamadı. Daha net fotoğraf seç veya manuel eklemeye dön. Mevcut taslak korundu."
+                reportResult = null
+                return@LaunchedEffect
+            }
+            if (importedDraft) {
+                // Manual corrections restored from saved state are not replaced by a fresh OCR reading.
+                verifiedKeys.clear()
+                if (examType == parsed.detectedExamType && (examType != "AYT" || track == parsed.detectedTrack)) {
+                    parsed.counts.forEach { (key,value) -> if (numbers[key] == value) verifiedKeys[key] = true }
+                }
+                return@LaunchedEffect
+            }
             val detectedType = parsed.detectedExamType.ifBlank { "TYT" }
             examType = detectedType
             examCategory = "Genel"
@@ -396,12 +458,15 @@ fun ExamEntryV3(
             issueItems.addAll(parsed.topics)
             successItems.clear()
             successItems.addAll(parsed.outcomes)
+            importedDraft = true
             if (examName.isBlank() && parsed.title.isNotBlank()) {
                 examName = parsed.title
             }
             if (publisherName.isBlank() && parsed.detectedPublisher.isNotBlank()) {
                 publisherName = parsed.detectedPublisher
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             reportResult = null
             reportError = e.localizedMessage ?: "Belge okunamadı."
@@ -417,7 +482,8 @@ fun ExamEntryV3(
         SubjectScore(item.key, item.title, item.questions, c, w)
     }
     val generalOk = ExamStructure.valid(parts, examType, if (examType == "AYT") track else "") &&
-        parts.any { it.correct + it.wrong > 0 }
+        (parts.any { it.correct + it.wrong > 0 } ||
+            (selectedMethod == "Fotoğraf ile Ekle" && templates.all { verifiedKeys[it.key] == true }))
     val selectedCount = branchCount.toIntOrNull() ?: 0
     val branchOk = branchSubject.isNotBlank() && selectedCount in 1..120 &&
         branchCorrect + branchWrong in 1..selectedCount
@@ -450,11 +516,15 @@ fun ExamEntryV3(
     }
 
     val unverifiedCount = templates.count { verifiedKeys[it.key] != true }
+    // An approval is valid only for the exact reviewed scores, schema and topics.
+    LaunchedEffect(examType, track, fourGroupTyt, numbers.toMap(), issueItems.toList(), successItems.toList()) {
+        reviewedReport = false
+    }
     val photoReady = reportResult != null && !readingReport && reviewedReport &&
         examCategory == "Genel" && unverifiedCount == 0
     val scoresValid = if (examCategory == "Genel") generalOk else branchOk
     val saveEnabled = examName.isNotBlank() &&
-        publisherName.isNotBlank() && !isSaving && issueError == null &&
+        publisherName.isNotBlank() && !isSaving && !readingReport && issueError == null &&
         scoresValid &&
         (selectedMethod == "Manuel Ekle" || photoReady)
 
@@ -476,22 +546,21 @@ fun ExamEntryV3(
         issueError = issueError
     )
 
-    val isDirty = remember(
-        examName, publisherName, numbers.toMap(), branchCorrect, branchWrong,
-        resultsImage, issueItems.toList(), durationMinutesText, editingExam
-    ) {
-        if (editingExam != null) {
-            examName != editingExam.name ||
-                publisherName != editingExam.publisher ||
-                correct != editingExam.correct ||
-                wrong != editingExam.wrong
-        } else {
-            examName.isNotBlank() ||
-                publisherName.isNotBlank() ||
-                correct + wrong > 0 ||
-                resultsImage != null ||
-                issueItems.isNotEmpty()
-        }
+    val isDirty = if (editingExam != null) {
+        examName != editingExam.name || publisherName != editingExam.publisher ||
+            examCategory != editingExam.category || examType != editingExam.examType ||
+            (examType == "AYT" && examCategory == "Genel" && track != editingExam.track) ||
+            (examCategory == "Branş" && branchSubject != editingExam.subject) ||
+            correct != editingExam.correct || wrong != editingExam.wrong || blanks != editingExam.blank ||
+            (examCategory == "Genel" && parts != editingExam.parts) ||
+            issueItems.toList() != editingExam.topicIssues || successItems.toList() != editingExam.topicOutcomes ||
+            examDate != editingExam.examDate || mood != editingExam.mood || difficulty != editingExam.difficulty ||
+            exactDurationSeconds != editingExam.durationSeconds || lessonDurations.toMap() != editingExam.lessonDurationsSec ||
+            newLogo != null || resultsImage != null
+    } else {
+        examName.isNotBlank() || publisherName.isNotBlank() || correct + wrong > 0 ||
+            resultsImage != null || issueItems.isNotEmpty() || successItems.isNotEmpty() ||
+            durationMinutesText.isNotBlank() || newLogo != null
     }
 
     fun requestDismiss() {
@@ -543,8 +612,8 @@ fun ExamEntryV3(
                     listOf("Manuel Ekle", "Fotoğraf ile Ekle").forEach { method ->
                         Surface(
                             onClick = {
-                                selectedMethod = method
-                                if (method == "Fotoğraf ile Ekle") {
+                                if (!readingReport) selectedMethod = method
+                                if (!readingReport && method == "Fotoğraf ile Ekle") {
                                     examCategory = "Genel"
                                 }
                             },
@@ -763,20 +832,33 @@ fun ExamEntryV3(
                         PhotoImportPanel(
                             documentUri = resultsImage,
                             isPdf = isPdfDocument,
-                            onPickGallery = { reportPicker.launch("image/*") },
+                            report = reportResult,
+                            crop = manualCrop,
+                            onCrop = { next -> if (!readingReport) {
+                                manualCrop = next
+                                importedDraft = false
+                                reviewedReport = false
+                                scanNonce += 1
+                            } },
+                            onPickGallery = { if (!readingReport) reportPicker.launch(arrayOf("image/*")) },
                             onTakeCamera = {
-                                runCatching {
+                                if (!readingReport) runCatching {
                                     val (uri, file) = AppImageStorage.createCameraCaptureUri(context, "ocr")
                                     pendingCameraUri = uri
                                     pendingCameraFile = file
                                     cameraLauncher.launch(uri)
                                 }.onFailure { err ->
+                                    runCatching { pendingCameraFile?.delete() }
+                                    pendingCameraFile = null
+                                    pendingCameraUri = null
                                     reportError = err.localizedMessage ?: "Kamera başlatılamadı."
                                 }
                             },
-                            onPickPdf = { pdfReportPicker.launch("application/pdf") },
+                            onPickPdf = { if (!readingReport) pdfReportPicker.launch(arrayOf("application/pdf")) },
                             onRescan = {
-                                if (resultsImage != null) {
+                                if (resultsImage != null && !readingReport) {
+                                    reviewedReport = false
+                                    importedDraft = false
                                     scanNonce += 1
                                 }
                             }
@@ -804,7 +886,7 @@ fun ExamEntryV3(
                             if (fourGroupTyt && examType == "TYT") Text("Karne dört ana test toplamı içeriyor. Alt dersler uydurulmadan ana test olarak kaydedilir.", fontSize = 12.sp, color = DlColors.Warning)
                             val expectedCount = templates.size
                             Text(
-                                text = "${ verifiedKeys.count { it.value && it.key in templates.map(SubjectTemplate::key) } }/$expectedCount ders algılandı" +
+                                text = "${ report.counts.keys.count { key -> templates.any { it.key == key } } }/$expectedCount ders OCR ile algılandı" +
                                     if (report.detectedPublisher.isNotBlank()) " · ${report.detectedPublisher}" else "",
                                 color = Black,
                                 fontWeight = FontWeight.SemiBold,
@@ -812,7 +894,7 @@ fun ExamEntryV3(
                             )
                             val taggedWrong = issueItems.filter { it.kind == "Yanlış" }.sumOf { it.count }
                             val taggedBlank = issueItems.filter { it.kind == "Boş" }.sumOf { it.count }
-                            Text("Okunan ders: "+(expectedCount-unverifiedCount)+"/"+expectedCount+
+                            Text("Doğrulanan ders: "+(expectedCount-unverifiedCount)+"/"+expectedCount+
                                 " · Konusu bilinen yanlış: "+taggedWrong+"/"+wrong+
                                 " · Boş: "+taggedBlank+"/"+blanks,
                                 color = if(unverifiedCount==0 && taggedWrong==wrong && taggedBlank==blanks)
@@ -1023,6 +1105,7 @@ fun ExamEntryV3(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(
                                 checked = reviewedReport,
+                                modifier = Modifier.testTag("ocr_review_checkbox"),
                                 onCheckedChange = { reviewedReport = it },
                                 colors = CheckboxDefaults.colors(checkedColor = Black)
                             )
@@ -1144,7 +1227,7 @@ fun ExamEntryV3(
                             } else {
                                 (durationMinutesText.toIntOrNull() ?: 0) * 60
                             }
-                            val allowedKeys = ExamEntryLogic.allowedLessonKeys(examCategory, examType, track)
+                            val allowedKeys = ExamEntryLogic.allowedLessonKeys(examCategory, examType, track, fourGroupTyt)
                             val finalLessonDurations = lessonDurations.filterKeys { it in allowedKeys }
                             val finalIssues = if (examCategory == "Genel") {
                                 issueItems.filter { it.lessonKey in allowedKeys }
@@ -1192,7 +1275,7 @@ fun ExamEntryV3(
                         enabled = saveEnabled,
                         color = if (saveEnabled) Black else Hairline,
                         shape = RoundedCornerShape(17.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().testTag("exam_save")
                     ) {
                         Text(
                             text = when {
@@ -1444,11 +1527,74 @@ private fun SmallStepButton(
 private fun PhotoImportPanel(
     documentUri: Uri?,
     isPdf: Boolean,
+    report: ReportResult?,
+    crop: ReportCrop?,
+    onCrop: (ReportCrop?) -> Unit,
     onPickGallery: () -> Unit,
     onTakeCamera: () -> Unit,
     onPickPdf: () -> Unit,
     onRescan: () -> Unit
 ) {
+    var showFullPhoto by remember(documentUri) { mutableStateOf(false) }
+    var showCrop by remember(documentUri) { mutableStateOf(false) }
+    if(showCrop && documentUri!=null && !isPdf) ReportCropDialog(documentUri,crop,onDismiss={showCrop=false},onApply={ next -> showCrop=false; onCrop(next) })
+    if (showFullPhoto && documentUri != null && !isPdf) {
+        Dialog(onDismissRequest = { showFullPhoto = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(modifier = Modifier.fillMaxWidth(0.98f).fillMaxHeight(0.96f), color = Paper, shape = RoundedCornerShape(24.dp)) {
+                var showEvidence by remember { mutableStateOf(true) }
+                var zoom by remember { mutableStateOf(1f) }
+                var offset by remember { mutableStateOf(Offset.Zero) }
+                val transform = rememberTransformableState { zoomChange, panChange, _ ->
+                    zoom = (zoom * zoomChange).coerceIn(1f, 5f)
+                    offset = if (zoom <= 1f) Offset.Zero else offset + panChange
+                }
+                Column(Modifier.fillMaxSize().padding(14.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Orijinal sonuç belgesi", modifier = Modifier.weight(1f), color = Black, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { zoom = 1f; offset = Offset.Zero }) { Text("Sıfırla") }
+                        IconButton(onClick = { showFullPhoto = false }) { Icon(Icons.Rounded.Close, "Kapat") }
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().transformable(transform), contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxSize().graphicsLayer {
+                            scaleX = zoom; scaleY = zoom; translationX = offset.x; translationY = offset.y
+                        }) {
+                            AsyncImage(model = documentUri, contentDescription = "Büyütülebilir sonuç belgesi",
+                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                            val evidence = report
+                            if (showEvidence && evidence != null && evidence.sourceAspectRatio > 0f) {
+                                Canvas(Modifier.fillMaxSize()) {
+                                    val w = minOf(size.width, size.height * evidence.sourceAspectRatio)
+                                    val h = w / evidence.sourceAspectRatio
+                                    val x = (size.width-w)/2; val y = (size.height-h)/2
+                                    for (row in evidence.sourceRows) {
+                                        val uncertain = row.lessonKey !in evidence.counts || row.lessonKey in evidence.conflictingSubjectKeys
+                                        val color = if (uncertain) DlColors.Warning else DlColors.Positive
+                                        val rect = Size((row.right-row.left)*w,(row.bottom-row.top)*h)
+                                        if (rect.width > 0 && rect.height > 0) {
+                                            drawRect(color.copy(alpha=.13f), Offset(x+row.left*w,y+row.top*h),rect)
+                                            drawRect(color, Offset(x+row.left*w,y+row.top*h),rect,style=Stroke(width=2.dp.toPx()))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (report?.sourceRows?.isNotEmpty() == true) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = showEvidence, onCheckedChange = { showEvidence = it })
+                            Text("Okunan ders etiketleri: yeşil · belirsiz etiketler: turuncu", color = Muted, fontSize = 11.sp)
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Yakınlaştır", color = Muted, fontSize = 12.sp)
+                        Slider(value = zoom, onValueChange = { zoom = it; if (it <= 1f) offset = Offset.Zero },
+                            valueRange = 1f..5f, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
+                        Text("${(zoom * 100).roundToInt()}%", color = Black, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
     Surface(
         color = Soft,
         shape = RoundedCornerShape(22.dp),
@@ -1509,9 +1655,14 @@ private fun PhotoImportPanel(
                         contentDescription = "Seçilen sonuç belgesi",
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 180.dp),
+                            .heightIn(max = 280.dp)
+                            .clickable { showFullPhoto = true },
                         contentScale = ContentScale.Fit
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(onClick = { showFullPhoto = true }) { Text("Büyüt ve incele") }
+                        TextButton(onClick = { showCrop = true }) { Text(if(crop==null) "Belgeyi kırp" else "Kırpmayı düzenle") }
+                    }
                 }
             }
             Spacer(Modifier.height(13.dp))
@@ -1602,6 +1753,59 @@ private fun PhotoImportPanel(
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReportCropDialog(uri:Uri, current:ReportCrop?, onDismiss:()->Unit, onApply:(ReportCrop?)->Unit) {
+    var l by remember { mutableFloatStateOf(current?.left?:0f) }
+    var t by remember { mutableFloatStateOf(current?.top?:0f) }
+    var r by remember { mutableFloatStateOf(current?.right?:1f) }
+    var b by remember { mutableFloatStateOf(current?.bottom?:1f) }
+    var aspect by remember { mutableFloatStateOf(0f) }
+    Dialog(onDismissRequest=onDismiss,properties=DialogProperties(usePlatformDefaultWidth=false)) {
+        Surface(modifier=Modifier.fillMaxWidth(.97f).fillMaxHeight(.95f),shape=RoundedCornerShape(24.dp),color=Paper) {
+            Column(Modifier.fillMaxSize().padding(16.dp)) {
+                Text("Belge okuma alanı",color=Black,fontWeight=FontWeight.Bold,fontSize=20.sp)
+                Text("Kâğıdın tamamını ve tüm ders satırlarını çerçeve içinde tut.",color=Muted,fontSize=12.sp)
+                Row(Modifier.weight(1f).fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                    Box(Modifier.weight(1.2f).fillMaxHeight()) {
+                        AsyncImage(model=uri,contentDescription="Kırpma önizlemesi",modifier=Modifier.fillMaxSize(),contentScale=ContentScale.Fit,
+                            onSuccess={ state ->
+                                val w=state.result.drawable.intrinsicWidth
+                                val h=state.result.drawable.intrinsicHeight
+                                if(w>0&&h>0) aspect=w.toFloat()/h
+                            })
+                        if(aspect>0f) Canvas(Modifier.fillMaxSize()) {
+                            val w=minOf(size.width,size.height*aspect); val h=w/aspect
+                            val x=(size.width-w)/2; val y=(size.height-h)/2
+                            val x1=x+l*w; val x2=x+r*w; val y1=y+t*h; val y2=y+b*h
+                            val shade=Color.Black.copy(alpha=.55f)
+                            drawRect(shade,Offset(x,y),Size(w,(y1-y).coerceAtLeast(0f)))
+                            drawRect(shade,Offset(x,y2),Size(w,(y+h-y2).coerceAtLeast(0f)))
+                            drawRect(shade,Offset(x,y1),Size((x1-x).coerceAtLeast(0f),y2-y1))
+                            drawRect(shade,Offset(x2,y1),Size((x+w-x2).coerceAtLeast(0f),y2-y1))
+                            drawRect(DlColors.Positive,Offset(x1,y1),Size(x2-x1,y2-y1),style=Stroke(2.dp.toPx()))
+                        }
+                    }
+                    Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
+                        Text("Sol kenar",color=Black,fontSize=12.sp)
+                        Slider(value=l,onValueChange={l=it.coerceAtMost(r-.2f).coerceAtLeast(0f)},valueRange=0f..0.8f)
+                        Text("Sağ kenar",color=Black,fontSize=12.sp)
+                        Slider(value=r,onValueChange={r=it.coerceAtLeast(l+.2f).coerceAtMost(1f)},valueRange=.2f..1f)
+                        Text("Üst kenar",color=Black,fontSize=12.sp)
+                        Slider(value=t,onValueChange={t=it.coerceAtMost(b-.2f).coerceAtLeast(0f)},valueRange=0f..0.8f)
+                        Text("Alt kenar",color=Black,fontSize=12.sp)
+                        Slider(value=b,onValueChange={b=it.coerceAtLeast(t+.2f).coerceAtMost(1f)},valueRange=.2f..1f)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+                    TextButton(onClick={l=0f;t=0f;r=1f;b=1f}){Text("Sıfırla")}
+                    TextButton(onClick=onDismiss){Text("Vazgeç")}
+                    Button(onClick={onApply(if(l==0f&&t==0f&&r==1f&&b==1f)null else ReportCrop(l,t,r,b))}){Text("Alanı tara")}
                 }
             }
         }
