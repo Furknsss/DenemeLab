@@ -290,8 +290,17 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
         outline = Line
     )
 
-    val proActive = tab == 2
+    val proActive = tab in 0..3 && !(tab == 3 && showStatisticsDetails)
     val chrome = if (proActive) ProPalette.of(proAppearance) else ProPalette.of(ProAppearance.LIGHT)
+    androidx.compose.runtime.SideEffect {
+        (context as? android.app.Activity)?.window?.let { w ->
+            w.statusBarColor = if(chrome.dark) AndroidColor.BLACK else AndroidColor.rgb(248,248,248)
+            w.navigationBarColor = w.statusBarColor
+            val controller = androidx.core.view.WindowCompat.getInsetsController(w,w.decorView)
+            controller.isAppearanceLightStatusBars = !chrome.dark
+            controller.isAppearanceLightNavigationBars = !chrome.dark
+        }
+    }
     MaterialTheme(colorScheme = palette) {
         BoxWithConstraints(
             Modifier
@@ -308,6 +317,8 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
                     title = TABS[tab].title,
                     profile = studentProfile,
                     chrome = chrome,
+                    appearance = proAppearance,
+                    onAppearance = { proAppearance = it; ProPreferences.save(context,it) },
                     showAddExam = tab == 1,
                     showAddQuestion = false,
                     onAddExam = {
@@ -329,8 +340,10 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
                     label = "DenemeLabSection"
                 ) { selected ->
                     when (selected) {
-                        0 -> HomeScreen(
+                        0 -> ProHomeScreen(
                             exams = exams,
+                            appearance = proAppearance,
+                            onExam = { openedExam = it },
                             reduceMotion = reduceMotion,
                             onAdd = {
                                 editingExamId = null
@@ -341,10 +354,11 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
                             onChronometer = { showChronometerDialog = true },
                             onNavigate = { tab = it }
                         )
-                        1 -> ExamsScreen(
+                        1 -> ProArchiveScreen(
                             exams = exams,
-                            mode = generalMode,
-                            onMode = { generalMode = it },
+                            appearance = proAppearance,
+                            category = generalMode,
+                            onCategory = { generalMode = it },
                             onAdd = {
                                 editingExamId = null
                                 pendingPdfUri = null
@@ -353,7 +367,7 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
                             },
                             onPdf = { pdfPicker.launch(arrayOf("application/pdf")) },
                             onChronometer = { showChronometerDialog = true },
-                            onDetail = { openedExam = it }
+                            onExam = { openedExam = it }
                         )
                         2 -> ProAnalysisScreen(
                             exams = exams,
@@ -372,7 +386,7 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
                             evidenceRefresh = openedExam != null
                         )
                         3 -> if (!showStatisticsDetails) {
-                            StatisticsOverview(exams,reduceMotion) { showStatisticsDetails = true }
+                            ProStatisticsScreen(exams,proAppearance,reduceMotion,onDetails={ showStatisticsDetails = true },onExam={openedExam=it})
                         } else Column(Modifier.fillMaxSize()) {
                             androidx.compose.material3.TextButton(onClick = { showStatisticsDetails = false }) { Text("← İstatistik özetine dön") }
                             Box(Modifier.weight(1f)) { ProgressScreen(

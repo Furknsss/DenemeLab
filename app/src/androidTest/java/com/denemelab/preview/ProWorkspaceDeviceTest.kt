@@ -2,6 +2,8 @@ package com.denemelab.preview
 
 import android.graphics.Bitmap
 import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -52,5 +54,34 @@ class ProWorkspaceDeviceTest {
         compose.onNodeWithText("Laboratuvar").performClick()
         compose.onNodeWithText("İstatistik laboratuvarı").assertExists()
         capture("qa-pro-lab.png")
+    }
+
+    @Test fun mainScreensUseRealRecordsAndArchiveSearch() {
+        compose.setContent {
+            var tab by remember{mutableIntStateOf(0)}
+            Column {
+                Row {
+                    androidx.compose.material3.TextButton(onClick={tab=0}){androidx.compose.material3.Text("QA Home")}
+                    androidx.compose.material3.TextButton(onClick={tab=1}){androidx.compose.material3.Text("QA Archive")}
+                    androidx.compose.material3.TextButton(onClick={tab=2}){androidx.compose.material3.Text("QA Stats")}
+                }
+                when(tab) {
+                    0->ProHomeScreen(sample,ProAppearance.BLACK,true,{},{},{},{})
+                    1->ProArchiveScreen(sample,"Genel",{},ProAppearance.BLACK,{},{},{},{})
+                    else->ProStatisticsScreen(sample,ProAppearance.BLACK,true,{},{})
+                }
+            }
+        }
+        compose.onNodeWithTag("pro_home").assertExists()
+        capture("qa-pro-home.png")
+        compose.onNodeWithText("QA Archive").performClick()
+        compose.onNodeWithTag("pro_archive").assertExists()
+        compose.onNodeWithTag("pro_archive_search").performTextInput("Test deneme 10")
+        compose.onNodeWithText("1 deneme").assertExists()
+        compose.onNodeWithTag("pro_archive_search").performTextClearance()
+        capture("qa-pro-archive.png")
+        compose.onNodeWithText("QA Stats").performClick()
+        compose.onNodeWithTag("pro_statistics").assertExists()
+        capture("qa-pro-statistics.png")
     }
 }

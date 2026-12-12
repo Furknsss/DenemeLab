@@ -13,6 +13,17 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ArrowForward
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -309,4 +320,162 @@ fun ProAnalysisScreen(exams:List<ExamRecord>,category:String,onCategory:(String)
         points.indices.forEach{i->drawCircle(if(i==selected)p.gain else p.ink.copy(alpha=.65f),if(i==selected)6.dp.toPx() else 4.dp.toPx(),Offset(pad+w*nx(i).toFloat(),pad+h*(1-ny(i)).toFloat()))}
     }
     Text(fmt(minX)+" – "+fmt(maxX)+" sn/soru · "+fmt(minY)+" – "+fmt(maxY)+"% net oranı",color=p.muted,fontSize=11.sp)
+}
+
+@Composable
+fun ProHomeScreen(exams:List<ExamRecord>,appearance:ProAppearance,reduceMotion:Boolean,onAdd:()->Unit,
+    onChronometer:()->Unit,onNavigate:(Int)->Unit,onExam:(ExamRecord)->Unit) {
+    val p=ProPalette.of(appearance)
+    val snapshot=exams.toList()
+    val general=remember(snapshot){snapshot.filter{it.category=="Genel"}}
+    val branches=remember(snapshot){snapshot.filter{it.category=="Branş"}}
+    val valid=remember(snapshot){snapshot.filter{ExamRules.validCounts(it.category,it.examType,it.subject,it.correct,it.wrong,it.blank)}.distinctBy{it.id}.sortedWith(compareBy<ExamRecord>{it.examDate}.thenBy{it.createdAt}.thenBy{it.id})}
+    val last=valid.lastOrNull{it.category=="Genel"}?:valid.lastOrNull()
+    val recent=remember(valid,last){if(last==null)emptyList() else ProAnalysisModel.validHistory(valid,AnalysisScope(last.category,last.examType,if(last.category=="Branş")last.subject else last.track))}
+    MaterialTheme(colorScheme=p.scheme()) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(p.background).testTag("pro_home")) {
+            val wide=maxWidth>=780.dp
+            val pad=if(wide)24.dp else 16.dp
+            LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(start=pad,end=pad,top=12.dp,bottom=if(wide)36.dp else 112.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
+                item {
+                    Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Text("DENEMELAB / X PRO",fontSize=10.sp,letterSpacing=2.sp,fontWeight=FontWeight.SemiBold,color=p.muted)
+                        Text("Genel bakış",fontSize=if(wide)38.sp else 32.sp,fontWeight=FontWeight.Bold,color=p.ink)
+                        Text("Denemelerin, ilerlemen ve çalışma alanların.",fontSize=13.sp,color=p.muted)
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Button(onClick=onAdd,modifier=Modifier.weight(1f)){Icon(Icons.Rounded.Add,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(7.dp));Text("Deneme ekle")}
+                            OutlinedButton(onClick=onChronometer,modifier=Modifier.weight(1f)){Icon(Icons.Rounded.Timer,null,modifier=Modifier.size(18.dp));Spacer(Modifier.width(7.dp));Text("Kronometre")}
+                        }
+                    }
+                }
+                if(last==null) item { ProPanel(p){ProHeading("İlk denemenle başla","Analizlerin kayıtlı gerçek verilerden oluşacak.",p);Button(onClick=onAdd){Text("İlk denemeyi ekle")}} }
+                else {
+                    val score=ProAnalysisModel.value(last)
+                    val prev=recent.dropLast(1).lastOrNull()?.let{score-ProAnalysisModel.value(it)}
+                    val unit=if(last.category=="Branş")"%" else "net"
+                    item {ProPair(wide,p,{ProPanel(p){
+                        ProTitle("SON "+last.examType+" · "+last.category,p)
+                        Text(fmt(score)+" "+unit,color=p.ink,fontSize=48.sp,fontWeight=FontWeight.Bold,letterSpacing=(-1.5).sp)
+                        Text(last.name,color=p.muted,fontSize=14.sp)
+                        if(prev!=null)Text(signed(prev)+if(unit=="%")" yp" else " net",color=if(prev>=0)p.gain else p.loss,fontWeight=FontWeight.Medium)
+                        TextButton(onClick={onExam(last)}){Text("Denemeyi incele")}
+                    }},{ProPanel(p){
+                        ProTitle("DENEME ARŞİVİ",p)
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(16.dp)){
+                            Column(Modifier.weight(1f)){Text(general.size.toString(),fontSize=33.sp,color=p.ink,fontWeight=FontWeight.Bold);Text("Genel",color=p.muted)}
+                            Column(Modifier.weight(1f)){Text(branches.size.toString(),fontSize=33.sp,color=p.ink,fontWeight=FontWeight.Bold);Text("Branş",color=p.muted)}
+                        }
+                        TextButton(onClick={onNavigate(1)}){Text("Tüm denemeler");Icon(Icons.Rounded.ArrowForward,null,Modifier.size(15.dp))}
+                    }})}
+                    item {ProPanel(p){ProHeading("Net eğilimi",last.examType+" · "+if(last.category=="Branş")last.subject else last.track.ifBlank{"Genel"},p);ProTrend(recent,p,reduceMotion,onExam)}}
+                    item {ProPair(wide,p,{ProPanel(p){ProHeading("Performans merkezi","Konu, süre, istikrar ve net kaybı.",p);Button(onClick={onNavigate(2)}){Text("Analizi aç")}}},{ProPanel(p){ProHeading("İstatistiklerim","Kişisel hedef, performans geçmişi ve ölçümler.",p);OutlinedButton(onClick={onNavigate(3)}){Text("İstatistikleri aç")}}})}
+                }
+                if(valid.size!=snapshot.size)item{Text("Arşivdeki "+(snapshot.size-valid.size)+" kayıt özet hesaplamasına alınmadı; kayıtlar korunuyor.",color=p.muted,fontSize=12.sp)}
+            }
+        }
+    }
+}
+
+@Composable
+fun ProArchiveScreen(exams:List<ExamRecord>,category:String,onCategory:(String)->Unit,
+    appearance:ProAppearance,onAdd:()->Unit,onPdf:()->Unit,onChronometer:()->Unit,onExam:(ExamRecord)->Unit) {
+    val p=ProPalette.of(appearance)
+    val snapshot=exams.toList()
+    var query by rememberSaveable { mutableStateOf("") }
+    var type by rememberSaveable { mutableStateOf("Tümü") }
+    var sort by rememberSaveable { mutableStateOf("Yeni") }
+    val filtered=remember(snapshot,category,query,type,sort){
+        val q=ReportTableParser.normalize(query)
+        val rows=snapshot.filter{e->e.category==category && (type=="Tümü"||e.examType==type) &&
+            (q.isBlank()||ReportTableParser.normalize(listOf(e.name,e.publisher,e.subject,e.track).joinToString(" ")).contains(q))}
+        when(sort) {"Eski"->rows.sortedWith(compareBy<ExamRecord>{it.examDate}.thenBy{it.id});"Yüksek net"->rows.sortedByDescending{if(it.category=="Branş")ProAnalysisModel.value(it) else it.net};else->rows.sortedWith(compareByDescending<ExamRecord>{it.examDate}.thenByDescending{it.id})}
+    }
+    MaterialTheme(colorScheme=p.scheme()){
+        BoxWithConstraints(Modifier.fillMaxSize().background(p.background).testTag("pro_archive")){
+            val wide=maxWidth>=780.dp
+            val pad=if(wide)24.dp else 16.dp
+            LazyVerticalGrid(columns=GridCells.Fixed(if(wide)2 else 1),modifier=Modifier.fillMaxSize(),
+                contentPadding=PaddingValues(start=pad,end=pad,top=12.dp,bottom=if(wide)36.dp else 112.dp),
+                verticalArrangement=Arrangement.spacedBy(12.dp),horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                item(span={GridItemSpan(maxLineSpan)}){
+                    Column(verticalArrangement=Arrangement.spacedBy(12.dp)){
+                        Text("KAYIT / ARŞİV",fontSize=10.sp,letterSpacing=2.sp,color=p.muted,fontWeight=FontWeight.SemiBold)
+                        Text("Denemeler",fontSize=if(wide)38.sp else 32.sp,fontWeight=FontWeight.Bold,color=p.ink)
+                        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                            Button(onClick=onAdd,modifier=Modifier.weight(1f)){Icon(Icons.Rounded.Add,null,Modifier.size(17.dp));Spacer(Modifier.width(6.dp));Text("Ekle")}
+                            OutlinedButton(onClick=onPdf,modifier=Modifier.weight(1f)){Icon(Icons.Rounded.PictureAsPdf,null,Modifier.size(17.dp));Spacer(Modifier.width(6.dp));Text("PDF")}
+                            OutlinedButton(onClick=onChronometer,modifier=Modifier.weight(1f)){Icon(Icons.Rounded.Timer,null,Modifier.size(17.dp));Spacer(Modifier.width(6.dp));Text("Süre")}
+                        }
+                        OutlinedTextField(value=query,onValueChange={query=it.take(100)},modifier=Modifier.fillMaxWidth().testTag("pro_archive_search"),singleLine=true,label={Text("Deneme, yayınevi veya ders ara")},leadingIcon={Icon(Icons.Rounded.Search,null)})
+                        ProTabs(listOf("Genel","Branş"),if(category=="Genel")0 else 1,p,{onCategory(if(it==0)"Genel" else "Branş")})
+                        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("Tümü","TYT","AYT","YDT").forEach{ProChip(it,it==type,p){type=it}}}
+                        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf("Yeni","Eski").forEach{ProChip(it,it==sort,p){sort=it}}}
+                        Text(filtered.size.toString()+" deneme",fontSize=12.sp,color=p.muted)
+                    }
+                }
+                if(filtered.isEmpty()) item(span={GridItemSpan(maxLineSpan)}){ProPanel(p){Text("Bu filtrede kayıt yok.",color=p.ink);TextButton(onClick=onAdd){Text("Deneme ekle")}}}
+                items(filtered,key={it.id}){e->
+                    Surface(onClick={onExam(e)},shape=RoundedCornerShape(18.dp),color=p.panel,contentColor=p.ink,border=androidx.compose.foundation.BorderStroke(1.dp,p.line),modifier=Modifier.fillMaxWidth()){
+                        Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                            Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top){
+                                Column(Modifier.weight(1f)){
+                                    Text(listOf(e.examType,e.track,e.publisher).filter{it.isNotBlank()}.joinToString(" · "),color=p.muted,fontSize=11.sp,maxLines=1,overflow=TextOverflow.Ellipsis)
+                                    Text(e.name,color=p.ink,fontSize=18.sp,fontWeight=FontWeight.SemiBold,maxLines=2,overflow=TextOverflow.Ellipsis)
+                                    Text(listOf(e.subject,LocalData.date(e.examDate)).filter{it.isNotBlank()}.joinToString(" · "),color=p.muted,fontSize=11.sp)
+                                }
+                                Column(horizontalAlignment=Alignment.End){Text(fmt(e.net),fontSize=26.sp,fontWeight=FontWeight.Bold,color=p.ink);Text("net",fontSize=10.sp,color=p.muted)}
+                            }
+                            if(ExamRules.validCounts(e.category,e.examType,e.subject,e.correct,e.wrong,e.blank)){
+                                val total=(e.correct+e.wrong+e.blank).coerceAtLeast(1)
+                                Canvas(Modifier.fillMaxWidth().height(6.dp)){
+                                    val w=size.width;val a=w*e.correct/total;val b=w*e.wrong/total
+                                    drawRect(p.gain,Offset.Zero,Size(a,size.height));drawRect(p.loss,Offset(a,0f),Size(b,size.height));drawRect(p.raised,Offset(a+b,0f),Size((w-a-b).coerceAtLeast(0f),size.height))
+                                }
+                            }
+                            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
+                                Text(e.correct.toString()+" D",color=p.gain,fontSize=12.sp);Text(e.wrong.toString()+" Y",color=p.loss,fontSize=12.sp);Text(e.blank.toString()+" B",color=p.muted,fontSize=12.sp)
+                                if(e.durationSeconds>0)Text(ExamChronometerLogic.formatShortDuration(e.durationSeconds),color=p.muted,fontSize=11.sp)
+                            }
+                            if(e.difficulty!="Belirtilmedi")Text(e.difficulty,color=p.muted,fontSize=11.sp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ProStatisticsScreen(exams:List<ExamRecord>,appearance:ProAppearance,reduceMotion:Boolean,onDetails:()->Unit,onExam:(ExamRecord)->Unit) {
+    val p=ProPalette.of(appearance);val all=exams.toList()
+    var category by rememberSaveable{mutableStateOf("Genel")}
+    var key by rememberSaveable(category){mutableStateOf("")}
+    var window by rememberSaveable{mutableIntStateOf(10)}
+    val scopes=remember(all,category){AnalysisEngine.scopes(all,category)}
+    val scope=scopes.firstOrNull{it.examType+"|"+it.detail==key}?:scopes.firstOrNull{s->all.any(s::contains)}?:scopes.firstOrNull()
+    val history=remember(all,scope,window){scope?.let{ProAnalysisModel.validHistory(all,it).takeLast(window)}.orEmpty()}
+    val profile=remember(history,scope){scope?.let{PerformanceAnalytics.analyze(history,it)}}
+    MaterialTheme(colorScheme=p.scheme()){
+        BoxWithConstraints(Modifier.fillMaxSize().background(p.background).testTag("pro_statistics")){
+            val wide=maxWidth>=780.dp;val pad=if(wide)24.dp else 16.dp
+            LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(start=pad,end=pad,top=12.dp,bottom=if(wide)36.dp else 112.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
+                item{Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    Text("ÖLÇÜM / GEÇMİŞ",fontSize=10.sp,letterSpacing=2.sp,fontWeight=FontWeight.SemiBold,color=p.muted)
+                    Text("İstatistiklerim",fontSize=if(wide)38.sp else 32.sp,fontWeight=FontWeight.Bold,color=p.ink)
+                    ProTabs(listOf("Genel","Branş"),if(category=="Genel")0 else 1,p,{category=if(it==0)"Genel" else "Branş";key=""})
+                    Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){scopes.forEach{s->ProChip(if(category=="Branş")s.examType+" · "+s.detail else s.label,s==scope,p){key=s.examType+"|"+s.detail}}}
+                    Row(horizontalArrangement=Arrangement.spacedBy(6.dp)){listOf(5,10,30).forEach{n->ProChip("Son "+n,n==window,p){window=n}}}
+                }}
+                if(history.isEmpty())item{ProPanel(p){Text("Henüz karşılaştırılabilir deneme yok.",color=p.muted)}}
+                else{
+                    val v=history.map{ProAnalysisModel.value(it)}
+                    val unit=if(category=="Branş")"%" else "net"
+                    item{ProPair(wide,p,{ProPanel(p){ProTitle("SON DENEME",p);Text(fmt(v.last())+" "+unit,fontSize=42.sp,color=p.ink,fontWeight=FontWeight.Bold);Text(history.last().name,color=p.muted);TextButton(onClick={onExam(history.last())}){Text("Denemeyi incele")}}},{ProPanel(p){ProTitle("SEÇİLİ DÖNEM",p);ProMetric("Ortalama",fmt(v.average())+" "+unit,p);ProMetric("En yüksek",fmt(v.max())+" "+unit,p);ProMetric("En düşük",fmt(v.min())+" "+unit,p);ProMetric("Kayıt",history.size.toString(),p)}})}
+                    item{ProPanel(p){ProHeading("Gelişim geçmişi","Aynı tür ve alan · ölçülen netler",p);ProTrend(history,p,reduceMotion,onExam)}}
+                    item{ProPair(wide,p,{ProPanel(p){ProHeading("Doğru / yanlış / boş","Seçili dönem toplamı",p);profile?.let{r->val total=(r.correct+r.wrong+r.blank).coerceAtLeast(1);ProBar("Doğru",r.correct.toDouble()/total,r.correct.toString(),p,p.gain,reduceMotion);ProBar("Yanlış",r.wrong.toDouble()/total,r.wrong.toString(),p,p.loss,reduceMotion);ProBar("Boş",r.blank.toDouble()/total,r.blank.toString(),p,p.muted,reduceMotion)}}},{ProPanel(p){ProHeading("İstikrar & hız","Normalize net oranı",p);ProMetric("Sapma",fmt(profile?.sampleDeviation),p);ProMetric("Eğim",signed(profile?.slopePerExam),p);ProMetric("Süreli deneme",(profile?.timedCount?:0).toString(),p);Text("— = veri yetersiz",color=p.muted,fontSize=11.sp)}})}
+                }
+                item{ProPanel(p){ProHeading("Hedef ve yerleştirme","Mevcut hedef ayarları ve YÖK Atlas verileri.",p);Button(onClick=onDetails){Text("Hedef ve ayrıntılı istatistikler")}}}
+            }
+        }
+    }
 }

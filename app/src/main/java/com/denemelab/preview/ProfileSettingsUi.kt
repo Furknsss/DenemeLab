@@ -83,7 +83,9 @@ fun ProfileTopBar(
     onAddQuestion: () -> Unit,
     onProfile: () -> Unit,
     onSettings: () -> Unit,
-    chrome: ProPalette = ProPalette.of(ProAppearance.LIGHT)
+    chrome: ProPalette = ProPalette.of(ProAppearance.LIGHT),
+    appearance: ProAppearance = ProAppearance.LIGHT,
+    onAppearance: ((ProAppearance)->Unit)? = null
 ) {
     var expanded by remember { mutableStateOf(false) }
     Row(
@@ -160,6 +162,12 @@ fun ProfileTopBar(
                     leadingIcon = { Icon(Icons.Rounded.Settings, null, tint = chrome.ink) },
                     onClick = { expanded = false; onSettings() }
                 )
+                if(onAppearance != null) {
+                    HorizontalDivider(color=chrome.line)
+                    ProAppearance.entries.forEach { mode ->
+                        DropdownMenuItem(text={Text((if(mode==appearance)"✓ " else "")+mode.label+" tema",color=chrome.ink)},onClick={expanded=false;onAppearance(mode)})
+                    }
+                }
             }
         }
     }
