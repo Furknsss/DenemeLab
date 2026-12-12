@@ -278,20 +278,8 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
         }
     }
 
-    val palette = lightColorScheme(
-        primary = Ink,
-        onPrimary = Color.White,
-        surface = Color.White,
-        onSurface = Ink,
-        background = Light,
-        onBackground = Ink,
-        surfaceVariant = Pale,
-        onSurfaceVariant = Grey,
-        outline = Line
-    )
-
-    val proActive = tab in 0..3 && !(tab == 3 && showStatisticsDetails)
-    val chrome = if (proActive) ProPalette.of(proAppearance) else ProPalette.of(ProAppearance.LIGHT)
+    val chrome = ProPalette.of(proAppearance)
+    val palette = chrome.scheme()
     androidx.compose.runtime.SideEffect {
         (context as? android.app.Activity)?.window?.let { w ->
             w.statusBarColor = if(chrome.dark) AndroidColor.BLACK else AndroidColor.rgb(248,248,248)
@@ -301,11 +289,12 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
             controller.isAppearanceLightNavigationBars = !chrome.dark
         }
     }
+    androidx.compose.runtime.CompositionLocalProvider(LocalLegacyTones provides LegacyTones(chrome)) {
     MaterialTheme(colorScheme = palette) {
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
-                .background(if(proActive) chrome.background else Light)
+                .background(chrome.background)
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
@@ -478,7 +467,6 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
                 reduceMotion = reduceMotion
             )
         }
-    }
 
     if (showChronometerDialog) {
         ExamChronometerDialog(
@@ -714,6 +702,8 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
             }
         )
     }
+    }
+    }
 }
 
 @Composable
@@ -800,6 +790,10 @@ private fun ScrollScreen(content: @Composable ColumnScope.() -> Unit) {
 
 @Composable
 private fun Headline(title: String, subtitle: String) {
+    val dl = LocalLegacyTones.current
+    val Ink = dl.Ink
+    val Grey = dl.Muted
+
     Text(title, fontSize = 28.sp, lineHeight = 33.sp, fontWeight = FontWeight.Bold, color = Ink)
     Spacer(Modifier.height(6.dp))
     Text(subtitle, fontSize = 13.sp, color = Grey)
@@ -808,6 +802,9 @@ private fun Headline(title: String, subtitle: String) {
 
 @Composable
 private fun SectionTitle(text: String) {
+    val dl = LocalLegacyTones.current
+    val Ink = dl.Ink
+
     Text(text, fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = Ink)
     Spacer(Modifier.height(13.dp))
 }
@@ -817,10 +814,13 @@ private fun PremiumCard(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val dl = LocalLegacyTones.current
+    val Line = dl.Border
+
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(22.dp),
-        color = Color.White,
+        color = dl.Surface,
         border = BorderStroke(1.dp, Line)
     ) {
         Column(Modifier.padding(18.dp), content = content)
@@ -829,6 +829,9 @@ private fun PremiumCard(
 
 @Composable
 private fun Muted(text: String, modifier: Modifier = Modifier) {
+    val dl = LocalLegacyTones.current
+    val Grey = dl.Muted
+
     Text(text, modifier, color = Grey, fontSize = 12.sp, lineHeight = 18.sp)
 }
 
@@ -839,6 +842,12 @@ private fun Pill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val dl = LocalLegacyTones.current
+    val Ink = dl.Ink
+    val Grey = dl.Muted
+    val Line = dl.Border
+    val Pale = dl.Subtle
+
     Surface(
         onClick = onClick,
         modifier = modifier,
@@ -849,7 +858,7 @@ private fun Pill(
         Text(
             text = title,
             modifier = Modifier.padding(horizontal = 17.dp, vertical = 11.dp),
-            color = if (active) Color.White else Grey,
+            color = if (active) dl.OnInk else Grey,
             fontSize = 13.sp,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
             textAlign = TextAlign.Center
@@ -868,6 +877,9 @@ private fun CategoryPicker(selected: String, onSelect: (String) -> Unit) {
 
 @Composable
 private fun PrimaryAction(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val dl = LocalLegacyTones.current
+    val Ink = dl.Ink
+
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
@@ -882,11 +894,11 @@ private fun PrimaryAction(text: String, onClick: () -> Unit, modifier: Modifier 
             Icon(
                 Icons.Rounded.Add,
                 contentDescription = null,
-                tint = Color.White,
+                tint = dl.OnInk,
                 modifier = Modifier.size(20.dp)
             )
             Spacer(Modifier.width(7.dp))
-            Text(text, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(text, color = dl.OnInk, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
         }
     }
 }
@@ -898,6 +910,9 @@ private fun BlankState(
     actionText: String? = null,
     onAction: (() -> Unit)? = null
 ) {
+    val dl = LocalLegacyTones.current
+    val Ink = dl.Ink
+
     PremiumCard(Modifier.fillMaxWidth()) {
         Spacer(Modifier.height(16.dp))
         Text(title, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, color = Ink)
@@ -919,6 +934,10 @@ private fun HomeScreen(
     onChronometer: () -> Unit,
     onNavigate: (Int) -> Unit
 ) {
+    val dl = LocalLegacyTones.current
+    val Ink = dl.Ink
+    val Grey = dl.Muted
+
     val examListSnapshot = exams.toList()
     val generals = remember(examListSnapshot) {
         examListSnapshot.filter { it.category == "Genel" }.sortedByDescending { it.examDate }
@@ -958,8 +977,8 @@ private fun HomeScreen(
                     if (isBranchFallback) {
                         DlBadge(
                             text = "Branş Denemeleri Özeti",
-                            containerColor = DlColors.Subtle,
-                            contentColor = DlColors.Ink
+                            containerColor = dl.Subtle,
+                            contentColor = dl.Ink
                         )
                     }
                 }
@@ -1059,6 +1078,12 @@ private fun ExamsScreen(
     onChronometer: () -> Unit,
     onDetail: (ExamRecord) -> Unit
 ) {
+    val dl = LocalLegacyTones.current
+    val Ink = dl.Ink
+    val Grey = dl.Muted
+    val Line = dl.Border
+    val Pale = dl.Subtle
+
     ScrollScreen {
         Headline("Denemeler", "Bütün sonuçların, tek bir düzenli arşivde.")
         CategoryPicker(mode, onMode)
@@ -1080,13 +1105,13 @@ private fun ExamsScreen(
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = dl.OnInk,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(5.dp))
                     Text(
                         text = "Deneme Ekle",
-                        color = Color.White,
+                        color = dl.OnInk,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
                         fontSize = 12.sp,
@@ -1172,7 +1197,7 @@ private fun ExamsScreen(
                     onClick = { onDetail(exam) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(20.dp),
-                    color = Color.White,
+                    color = dl.Surface,
                     border = BorderStroke(1.dp, Line)
                 ) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1276,6 +1301,12 @@ private fun ProgressScreen(
     program: AtlasProgram?,
     reduceMotion: Boolean = false
 ) {
+    val dl = LocalLegacyTones.current
+    val Ink = dl.Ink
+    val Grey = dl.Muted
+    val Line = dl.Border
+    val Pale = dl.Subtle
+
     val context = LocalContext.current
     val examListSnapshot = exams.toList()
 
@@ -1608,6 +1639,10 @@ private fun TargetEntryDialog(
     onDismiss: () -> Unit,
     onSave: (TargetRecord) -> Unit
 ) {
+    val dl = LocalLegacyTones.current
+    val Ink = dl.Ink
+    val Grey = dl.Muted
+
     var university by remember { mutableStateOf(initial.university) }
     var department by remember { mutableStateOf(initial.department) }
     var rank by remember { mutableStateOf(initial.targetRank) }
@@ -1700,6 +1735,6 @@ private fun TargetEntryDialog(
                 Text("Vazgeç", color = Grey)
             }
         },
-        containerColor = Color.White
+        containerColor = dl.Surface
     )
 }

@@ -175,6 +175,10 @@ fun ProfileTopBar(
 
 @Composable
 private fun Avatar(pictureUri: String, diameter: Int) {
+    val dl = LocalLegacyTones.current
+    val Ink = dl.Ink
+    val Subtle = dl.Subtle
+
     val context = LocalContext.current
     val resolvedModel: Any? = remember(pictureUri) {
         val trimmed = pictureUri.trim()
@@ -219,6 +223,12 @@ fun StudentProfileDialog(
     onSave: (StudentProfile) -> Unit,
     onPickTarget: () -> Unit
 ) {
+    val dl = LocalLegacyTones.current
+    val Ink = dl.Ink
+    val Muted = dl.Muted
+    val Paper = dl.Surface
+    val Subtle = dl.Subtle
+
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var firstName by remember(initial) { mutableStateOf(initial.firstName) }
@@ -296,7 +306,7 @@ fun StudentProfileDialog(
                     if (avatarUri.isNotBlank() && !isCopyingAvatar) {
                         Spacer(Modifier.width(8.dp))
                         TextButton(onClick = { avatarUri = "" }) {
-                            Text("Kaldır", color = DlColors.Negative, fontSize = 12.sp)
+                            Text("Kaldır", color = dl.Negative, fontSize = 12.sp)
                         }
                     }
                 }
@@ -408,6 +418,13 @@ fun DenemeLabSettingsDialog(
     onBackupRestored: ((BackupSummary) -> Unit)? = null,
     onCloudChanged: () -> Unit = {}
 ) {
+    val dl = LocalLegacyTones.current
+    val Ink = dl.Ink
+    val Muted = dl.Muted
+    val Border = dl.Border
+    val Paper = dl.Surface
+    val Subtle = dl.Subtle
+
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var statusMessage by remember { mutableStateOf<String?>(null) }
@@ -525,7 +542,7 @@ fun DenemeLabSettingsDialog(
                         },
                         enabled = !isWorking,
                         color = Ink,
-                        contentColor = Color.White,
+                        contentColor = dl.OnInk,
                         shape = RoundedCornerShape(13.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -534,7 +551,7 @@ fun DenemeLabSettingsDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(13.dp),
-                            color = Color.White,
+                            color = dl.OnInk,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center
