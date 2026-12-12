@@ -3,6 +3,8 @@ package com.denemelab.preview
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
+import android.graphics.Rect
 import android.graphics.Matrix
 import android.media.ExifInterface
 import android.graphics.Color
@@ -253,15 +255,15 @@ object ExamReportScanner {
     }
 
     /** Overlapping horizontal strips recover small text while retaining full table width. */
-    private suspend fun recoverRegions(recognizer: TextRecognizer, bitmap: Bitmap, original: ReportResult): ReportResult = try {
-        recoverRegionsInternal(recognizer,bitmap,original)
+    private suspend fun recoverRegions(recognizer: TextRecognizer, bitmap: Bitmap, original: ReportResult, decoder: BitmapRegionDecoder? = null): ReportResult = try {
+        recoverRegionsInternal(recognizer,bitmap,original,decoder)
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: Exception) {
         original.copy(warnings=(original.warnings+"Bölgesel okuma tamamlanamadı; önceki sonuç korundu.").distinct())
     }
 
-    private suspend fun recoverRegionsInternal(recognizer: TextRecognizer, bitmap: Bitmap, original: ReportResult): ReportResult {
+    private suspend fun recoverRegionsInternal(recognizer: TextRecognizer, bitmap: Bitmap, original: ReportResult, decoder: BitmapRegionDecoder?): ReportResult {
         if (bitmap.height < 600 || !needsRecovery(original)) return original
         val allWords = mutableListOf<ScannedWord>()
         val raw = StringBuilder(original.rawText)
@@ -271,14 +273,19 @@ object ExamReportScanner {
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val start = (i*h/3-overlap).coerceAtLeast(0)
             val end = ((i+1)*h/3+overlap).coerceAtMost(h)
-            val crop = Bitmap.createBitmap(bitmap,0,start,bitmap.width,end-start)
+            val crop = if (decoder != null) {
+                val top=(start.toLong()*decoder.height/h).toInt()
+                val bottom=((end.toLong()*decoder.height+h-1)/h).toInt().coerceIn(top+1,decoder.height)
+                val options=BitmapFactory.Options().apply { inSampleSize=photoSampleSize(decoder.width,bottom-top); inPreferredConfig=Bitmap.Config.ARGB_8888 }
+                decoder.decodeRegion(Rect(0,top,decoder.width,bottom),options) ?: Bitmap.createBitmap(bitmap,0,start,bitmap.width,end-start)
+            } else Bitmap.createBitmap(bitmap,0,start,bitmap.width,end-start)
             try {
                 val high = enhanced(crop)
                 try {
                     val t = processImage(recognizer, InputImage.fromBitmap(high,0))
                     raw.append("\n").append(t.text)
-                    val sx = crop.width.toFloat()/high.width
-                    val sy = crop.height.toFloat()/high.height
+                    val sx = bitmap.width.toFloat()/high.width
+                    val sy = (end-start).toFloat()/high.height
                     for (word in extractWords(t,0f)) {
                         val x=word.centerX*sx; val y=word.centerY*sy+start
                         // Each overlap has a single owning strip; avoid duplicating the same row.
@@ -293,6 +300,22 @@ object ExamReportScanner {
         val merged = reconcilePasses(original,candidate)
         return merged.copy(warnings=(merged.warnings+"Bölgesel OCR geçişi uygulandı; sonuçları kontrol et.").distinct())
     }
+
+    @Suppress("DEPRECATION")
+    private fun openUprightRegionDecoder(context: Context,uri:Uri,bitmap:Bitmap):BitmapRegionDecoder? = runCatching {
+        val orientation=context.contentResolver.openInputStream(uri)?.use {
+            ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION,ExifInterface.ORIENTATION_NORMAL)
+        } ?: ExifInterface.ORIENTATION_NORMAL
+        if (orientation != ExifInterface.ORIENTATION_NORMAL && orientation != ExifInterface.ORIENTATION_UNDEFINED) return null
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            BitmapRegionDecoder.newInstance(input,false)?.let { decoder ->
+                val aspect=decoder.width.toDouble()/decoder.height
+                if (kotlin.math.abs(aspect-bitmap.width.toDouble()/bitmap.height) > .02 || decoder.width<=bitmap.width && decoder.height<=bitmap.height) {
+                    decoder.recycle(); null
+                } else decoder
+            }
+        }
+    }.getOrNull()
 
     suspend fun recognize(context: Context, uri: Uri): ReportResult = withContext(Dispatchers.IO) {
         val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty()
@@ -326,7 +349,13 @@ object ExamReportScanner {
                             } finally { corrected.recycle() }
                         }
                     }
-                    if (first.foundCount > 0) first = recoverRegions(recognizer,bitmap,first)
+                    if (first.foundCount > 0) {
+                        // Decode each original-resolution strip if EXIF requires no coordinate transform.
+                        // Keep the bounded upright bitmap fallback for rotated/unsupported encodings.
+                        val decoder = openUprightRegionDecoder(context,uri,bitmap)
+                        try { first = recoverRegions(recognizer,bitmap,first,decoder) }
+                        finally { decoder?.recycle() }
+                    }
                 }
                 first = first.copy(warnings=(first.warnings+quality.warnings).distinct(),
                     sourceRows = sourceRows(text,first,bitmap.width,bitmap.height),
@@ -693,6 +722,7 @@ object ReportTableParser {
             }
             if (current.isEmpty()) continue
             val m = topicNumbers.find(line) ?: continue
+            if (line.substring(0,m.range.first).trimEnd().endsWith('-') || line.substring(0,m.range.first).trimEnd().endsWith('−')) continue
             val questionCount = m.groupValues[1].toIntOrNull() ?: continue
             val correctCount = m.groupValues[2].toIntOrNull() ?: continue
             val wrongCount = m.groupValues[3].toIntOrNull() ?: continue
@@ -932,6 +962,27 @@ object ReportTableParser {
         }
     }
 
+    /** Column labels are evidence; do not assume that D/Y/B are always in the same order. */
+    private fun scoreHeader(line: String): List<String>? {
+        val words=normalize(line).replace("soru sayisi", "soru").split(' ')
+        if (words.firstOrNull() !in setOf("ders","test","alt","soru","s","dogru","d","yanlis","y","bos","b")) return null
+        val roles=words.mapNotNull { when(it) {
+            "soru","s","ss" -> "n"
+            "dogru","d" -> "c"
+            "yanlis","y" -> "w"
+            "bos","b" -> "b"
+            "net","puan","yuzde","basari" -> "x"
+            else -> null
+        } }.dropLastWhile { it == "x" }
+        if ("c" !in roles || "w" !in roles || ("n" !in roles && "b" !in roles)) return null
+        if (roles.filter { it != "x" }.distinct().size != roles.count { it != "x" }) return null
+        return roles
+    }
+
+    private fun numericSubjectLine(line:String):String = normalize(sanitizeOcrDigits(line)
+        .replace(Regex("(?<![\\p{L}\\d])[-−]\\s*\\d+(?:[.,]\\d+)?")," invalid ")
+        .replace(Regex("(?<!\\d)\\d+[.,]\\d+(?!\\d)")," decimal "))
+
     private fun parseSubjectCounts(
         lines: List<String>,
         aliases: List<Alias>,
@@ -940,8 +991,11 @@ object ReportTableParser {
     ): LinkedHashMap<String, Pair<Int, Int>> {
         val isFourGroupTyt = examType == "TYT" && aliases.any { it.key == "tyt_sosyal" }
         val counts = linkedMapOf<String, Pair<Int, Int>>()
+        var columnOrder=listOf("n","c","w")
         for (rawLine in lines) {
-            val normalized = normalize(sanitizeOcrDigits(rawLine))
+            val header = scoreHeader(rawLine)
+            if (header != null) { columnOrder=header; continue }
+            val normalized = numericSubjectLine(rawLine)
             if (normalized.isBlank()) continue
             if (normalized.contains("sec meli") || normalized.contains("secmeli")) continue
             if (normalized.startsWith("toplam") || normalized.startsWith("tyt toplam") || normalized.startsWith("ayt toplam") || normalized.startsWith("ydt toplam")) continue
@@ -954,15 +1008,25 @@ object ReportTableParser {
             }
             for (alias in aliases) {
                 if (alias.key in conflicts) continue
-                val starts = alias.names.firstOrNull {
+                val starts = alias.names.sortedByDescending { it.length }.firstOrNull {
                     normalized == it || normalized.startsWith("$it ")
                 } ?: continue
-                val remainder = normalized.removePrefix(starts).trim()
-                val m = numbers.find(remainder) ?: continue
-                val n = m.groupValues[1].toIntOrNull() ?: continue
-                val c = m.groupValues[2].toIntOrNull() ?: continue
-                val w = m.groupValues[3].toIntOrNull() ?: continue
-                if (n == alias.questions && c >= 0 && w >= 0 && c + w <= n) {
+                val tokens=normalized.removePrefix(starts).trim().split(' ')
+                if (tokens.size < columnOrder.size) continue
+                val values=mutableMapOf<String,Int>()
+                var validRow=true
+                for ((index,role) in columnOrder.withIndex()) {
+                    if (role=="x") continue
+                    val value=tokens[index].toIntOrNull()
+                    if (value==null || value !in 0..120) { validRow=false; break }
+                    values[role]=value
+                }
+                if (!validRow) continue
+                val c=values["c"] ?: continue
+                val w=values["w"] ?: continue
+                val b=values["b"]
+                val n=values["n"] ?: if(b!=null) c+w+b else continue
+                if (n == alias.questions && c + w <= n && (b==null || c+w+b==n)) {
                     val previous = counts[alias.key]
                     if (previous != null && previous != (c to w)) {
                         counts.remove(alias.key)

@@ -40,6 +40,17 @@ internal object DeviceReportFixtures {
         }
         lines.forEachIndexed { i, text -> canvas.drawText(text, textSize, textSize * (2 + i * 2), paint) }
     }
+    fun perspectivePhoto(): File {
+        val raw=Bitmap.createBitmap(1000,700,Bitmap.Config.ARGB_8888)
+        draw(Canvas(raw), rows, 44f)
+        val image=Bitmap.createBitmap(1600,1100,Bitmap.Config.ARGB_8888)
+        val matrix=Matrix().apply { setPolyToPoly(floatArrayOf(0f,0f,1000f,0f,1000f,700f,0f,700f),0,
+            floatArrayOf(260f,150f,1280f,100f,1400f,950f,180f,900f),0,4) }
+        return try {
+            Canvas(image).apply { drawColor(Color.DKGRAY); drawBitmap(raw,matrix,Paint(Paint.FILTER_BITMAP_FLAG)) }
+            file(".jpg").also { output -> output.outputStream().use { check(image.compress(Bitmap.CompressFormat.JPEG,90,it)) } }
+        } finally { raw.recycle(); image.recycle() }
+    }
     fun photo(lines: List<String> = rows, angle: Float = 0f, background: Int = Color.WHITE): File {
         val raw = Bitmap.createBitmap(1600, 1000, Bitmap.Config.ARGB_8888)
         draw(Canvas(raw), lines, 62f, background)
@@ -86,6 +97,13 @@ class ReportOcrDeviceTest {
     @Test fun actualUpsideDownJpegRecognizesExactCounts() = assertYdt(scan(DeviceReportFixtures.photo(angle = 180f)))
     @Test fun actualLowContrastPaperRecognizesExactCounts() = assertYdt(scan(DeviceReportFixtures.photo(background = Color.LTGRAY)))
     @Test fun actualPdfRendersAndRecognizesExactCounts() = assertYdt(scan(DeviceReportFixtures.pdf()))
+    @Test fun actualPerspectivePhotoPreservesScores() = assertYdt(scan(DeviceReportFixtures.perspectivePhoto()))
+    @Test fun actualReorderedColumnsPreserveExactCounts() = assertYdt(scan(DeviceReportFixtures.photo(listOf("345 YDT DENEME", "Ders Soru Bos Dogru Yanlis", "Yabancı Dil 80 4 70 6"))))
+    @Test fun actualFourGroupTytUsesKnownGroups() {
+        val r=scan(DeviceReportFixtures.photo(listOf("OZDEBIR TYT DENEME", "Türkçe 40 30 5", "Sosyal Bilimler 20 15 3", "Temel Matematik 40 24 6", "Fen Bilimleri 20 12 5")))
+        assertEquals(4,r.foundCount)
+        assertEquals(24 to 6,r.counts["tyt_matematik"])
+    }
 
     @Test fun blankImageDoesNotInventScores() {
         assertTrue(scan(DeviceReportFixtures.photo(lines = emptyList())).counts.isEmpty())
