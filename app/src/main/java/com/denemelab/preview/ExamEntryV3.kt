@@ -11,6 +11,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.rememberTransformableState
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -113,11 +118,12 @@ object ExamEntryLogic {
     /**
      * Valid lesson keys for the current `(category, examType, track)` configuration.
      */
-    fun allowedLessonKeys(category: String, examType: String, track: String): Set<String> =
+    fun allowedLessonKeys(category: String, examType: String, track: String, fourGroupTyt: Boolean = false): Set<String> =
         if (category == "Branş") {
             setOf("branch")
         } else {
-            ExamStructure.subjectsForEntry(examType, if (examType == "AYT") track else "")
+            (if (examType == "TYT" && fourGroupTyt) ExamStructure.tyt else
+                ExamStructure.subjectsForEntry(examType, if (examType == "AYT") track else ""))
                 .map { it.key }
                 .toSet()
         }
@@ -126,9 +132,10 @@ object ExamEntryLogic {
         issues: List<ExamTopicIssue>,
         category: String,
         examType: String,
-        track: String
+        track: String,
+        fourGroupTyt: Boolean = false
     ): List<ExamTopicIssue> {
-        val allowed = allowedLessonKeys(category, examType, track)
+        val allowed = allowedLessonKeys(category, examType, track, fourGroupTyt)
         return issues.filter { it.lessonKey in allowed }
     }
 
@@ -136,10 +143,11 @@ object ExamEntryLogic {
         outcomes: List<TopicOutcome>,
         category: String,
         examType: String,
-        track: String
+        track: String,
+        fourGroupTyt: Boolean = false
     ): List<TopicOutcome> {
         if (category == "Branş") return emptyList()
-        val allowed = allowedLessonKeys(category, examType, track)
+        val allowed = allowedLessonKeys(category, examType, track, fourGroupTyt)
         return outcomes.filter { it.lessonKey in allowed }
     }
 
@@ -338,8 +346,8 @@ fun ExamEntryV3(
     }
 
     // F09: Whenever examCategory, examType, track, or branchSubject changes, prune stale issues & outcomes
-    LaunchedEffect(examCategory, examType, track, branchSubject) {
-        val prunedIssues = ExamEntryLogic.pruneStaleIssues(issueItems.toList(), examCategory, examType, track)
+    LaunchedEffect(examCategory, examType, track, branchSubject, fourGroupTyt) {
+        val prunedIssues = ExamEntryLogic.pruneStaleIssues(issueItems.toList(), examCategory, examType, track, fourGroupTyt)
             .map { issue ->
                 if (examCategory == "Branş" && issue.lessonKey == "branch") {
                     issue.copy(lessonName = branchSubject.ifBlank { "Branş" })
@@ -351,7 +359,7 @@ fun ExamEntryV3(
             issueItems.clear()
             issueItems.addAll(prunedIssues)
         }
-        val prunedOutcomes = ExamEntryLogic.pruneStaleOutcomes(successItems.toList(), examCategory, examType, track)
+        val prunedOutcomes = ExamEntryLogic.pruneStaleOutcomes(successItems.toList(), examCategory, examType, track, fourGroupTyt)
         if (prunedOutcomes != successItems.toList()) {
             successItems.clear()
             successItems.addAll(prunedOutcomes)
@@ -490,22 +498,21 @@ fun ExamEntryV3(
         issueError = issueError
     )
 
-    val isDirty = remember(
-        examName, publisherName, numbers.toMap(), branchCorrect, branchWrong,
-        resultsImage, issueItems.toList(), durationMinutesText, editingExam
-    ) {
-        if (editingExam != null) {
-            examName != editingExam.name ||
-                publisherName != editingExam.publisher ||
-                correct != editingExam.correct ||
-                wrong != editingExam.wrong
-        } else {
-            examName.isNotBlank() ||
-                publisherName.isNotBlank() ||
-                correct + wrong > 0 ||
-                resultsImage != null ||
-                issueItems.isNotEmpty()
-        }
+    val isDirty = if (editingExam != null) {
+        examName != editingExam.name || publisherName != editingExam.publisher ||
+            examCategory != editingExam.category || examType != editingExam.examType ||
+            (examType == "AYT" && examCategory == "Genel" && track != editingExam.track) ||
+            (examCategory == "Branş" && branchSubject != editingExam.subject) ||
+            correct != editingExam.correct || wrong != editingExam.wrong || blanks != editingExam.blank ||
+            (examCategory == "Genel" && parts != editingExam.parts) ||
+            issueItems.toList() != editingExam.topicIssues || successItems.toList() != editingExam.topicOutcomes ||
+            examDate != editingExam.examDate || mood != editingExam.mood || difficulty != editingExam.difficulty ||
+            exactDurationSeconds != editingExam.durationSeconds || lessonDurations.toMap() != editingExam.lessonDurationsSec ||
+            newLogo != null || resultsImage != null
+    } else {
+        examName.isNotBlank() || publisherName.isNotBlank() || correct + wrong > 0 ||
+            resultsImage != null || issueItems.isNotEmpty() || successItems.isNotEmpty() ||
+            durationMinutesText.isNotBlank() || newLogo != null
     }
 
     fun requestDismiss() {
@@ -1162,7 +1169,7 @@ fun ExamEntryV3(
                             } else {
                                 (durationMinutesText.toIntOrNull() ?: 0) * 60
                             }
-                            val allowedKeys = ExamEntryLogic.allowedLessonKeys(examCategory, examType, track)
+                            val allowedKeys = ExamEntryLogic.allowedLessonKeys(examCategory, examType, track, fourGroupTyt)
                             val finalLessonDurations = lessonDurations.filterKeys { it in allowedKeys }
                             val finalIssues = if (examCategory == "Genel") {
                                 issueItems.filter { it.lessonKey in allowedKeys }
@@ -1467,6 +1474,38 @@ private fun PhotoImportPanel(
     onPickPdf: () -> Unit,
     onRescan: () -> Unit
 ) {
+    var showFullPhoto by remember(documentUri) { mutableStateOf(false) }
+    if (showFullPhoto && documentUri != null && !isPdf) {
+        Dialog(onDismissRequest = { showFullPhoto = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Surface(modifier = Modifier.fillMaxWidth(0.98f).fillMaxHeight(0.96f), color = Paper, shape = RoundedCornerShape(24.dp)) {
+                var zoom by remember { mutableStateOf(1f) }
+                var offset by remember { mutableStateOf(Offset.Zero) }
+                val transform = rememberTransformableState { zoomChange, panChange, _ ->
+                    zoom = (zoom * zoomChange).coerceIn(1f, 5f)
+                    offset = if (zoom <= 1f) Offset.Zero else offset + panChange
+                }
+                Column(Modifier.fillMaxSize().padding(14.dp)) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Orijinal sonuç belgesi", modifier = Modifier.weight(1f), color = Black, fontWeight = FontWeight.Bold)
+                        TextButton(onClick = { zoom = 1f; offset = Offset.Zero }) { Text("Sıfırla") }
+                        IconButton(onClick = { showFullPhoto = false }) { Icon(Icons.Rounded.Close, "Kapat") }
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().transformable(transform), contentAlignment = Alignment.Center) {
+                        AsyncImage(model = documentUri, contentDescription = "Büyütülebilir sonuç belgesi",
+                            modifier = Modifier.fillMaxSize().graphicsLayer {
+                                scaleX = zoom; scaleY = zoom; translationX = offset.x; translationY = offset.y
+                            }, contentScale = ContentScale.Fit)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Yakınlaştır", color = Muted, fontSize = 12.sp)
+                        Slider(value = zoom, onValueChange = { zoom = it; if (it <= 1f) offset = Offset.Zero },
+                            valueRange = 1f..5f, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
+                        Text("${(zoom * 100).roundToInt()}%", color = Black, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
     Surface(
         color = Soft,
         shape = RoundedCornerShape(22.dp),
@@ -1527,9 +1566,11 @@ private fun PhotoImportPanel(
                         contentDescription = "Seçilen sonuç belgesi",
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 180.dp),
+                            .heightIn(max = 280.dp)
+                            .clickable { showFullPhoto = true },
                         contentScale = ContentScale.Fit
                     )
+                    TextButton(onClick = { showFullPhoto = true }) { Text("Belgeyi büyüt ve incele") }
                 }
             }
             Spacer(Modifier.height(13.dp))

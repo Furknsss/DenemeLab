@@ -46,4 +46,13 @@ class OcrHardeningRegressionTest {
         assertEquals("AYT", r.detectedExamType)
         assertEquals(10 to 2, r.counts["ayt_fiz"])
     }
+
+    @Test fun fourGroupTopicEvidenceUsesActualStoredGroup() {
+        val r = ReportTableParser.parse("TYT Deneme\nTürkçe 40 30 5\nSosyal Bilimler 20 16 2\nTemel Matematik 40 25 5\nFen Bilimleri 20 12 4\nTYT Matematik\nProblemler 4 2 1 50")
+        assertEquals(25 to 5, r.counts["tyt_matematik"])
+        assertTrue(r.topics.any { it.lessonKey == "tyt_matematik" && it.topic == "Problemler" })
+        assertTrue("tyt_matematik" in ExamEntryLogic.allowedLessonKeys("Genel", "TYT", "", true))
+        assertFalse("tyt_matematik" in ExamEntryLogic.allowedLessonKeys("Genel", "TYT", ""))
+        assertEquals(r.topics, ExamEntryLogic.pruneStaleIssues(r.topics, "Genel", "TYT", "", true))
+    }
 }

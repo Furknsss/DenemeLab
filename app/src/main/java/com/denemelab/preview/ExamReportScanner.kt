@@ -574,7 +574,19 @@ object ReportTableParser {
         for (rawLine in right) {
             val line = sanitizeOcrDigits(rawLine)
             val lowered = normalize(line)
-            val switched = matchTopicHeader(lowered, detectedExamType)
+            val switched = if (detectedExamType == "TYT" && activeAliases.any { it.key == "tyt_sosyal" }) {
+                when (lowered) {
+                    "tyt sosyal", "tyt sosyal bilimler", "sosyal bilimler" -> "tyt_sosyal"
+                    "tyt matematik", "temel matematik", "tyt temel matematik" -> "tyt_matematik"
+                    "tyt fen", "tyt fen bilimleri", "fen bilimleri" -> "tyt_fen"
+                    else -> when (val detailed = matchTopicHeader(lowered, detectedExamType)) {
+                        "tyt_tarih", "tyt_cografya", "tyt_felsefe", "tyt_din" -> "tyt_sosyal"
+                        "tyt_mat", "tyt_geo" -> "tyt_matematik"
+                        "tyt_fizik", "tyt_kimya", "tyt_biyoloji" -> "tyt_fen"
+                        else -> detailed
+                    }
+                }
+            } else matchTopicHeader(lowered, detectedExamType)
             if (switched != null) {
                 current = switched
                 continue
