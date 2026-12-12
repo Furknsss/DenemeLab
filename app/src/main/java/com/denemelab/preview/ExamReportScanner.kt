@@ -29,6 +29,8 @@ import kotlin.math.roundToInt
 
 data class ScannedWord(val value: String, val centerX: Float, val centerY: Float)
 
+data class ReportSourceRow(val lessonKey: String, val left: Float, val top: Float, val right: Float, val bottom: Float)
+
 data class ReportResult(
     val counts: Map<String, Pair<Int, Int>>,
     val topics: List<ExamTopicIssue>,
@@ -40,7 +42,9 @@ data class ReportResult(
     val detectedTrack: String = "",
     val detectedPublisher: String = "",
     val conflictingSubjectKeys: Set<String> = emptySet(),
-    val conflictingTopicIdentities: Set<String> = emptySet()
+    val conflictingTopicIdentities: Set<String> = emptySet(),
+    val sourceRows: List<ReportSourceRow> = emptyList(),
+    val sourceAspectRatio: Float = 0f
 ) {
     val foundCount: Int get() = counts.size
 }
@@ -249,7 +253,15 @@ object ExamReportScanner {
     }
 
     /** Overlapping horizontal strips recover small text while retaining full table width. */
-    private suspend fun recoverRegions(recognizer: TextRecognizer, bitmap: Bitmap, original: ReportResult): ReportResult {
+    private suspend fun recoverRegions(recognizer: TextRecognizer, bitmap: Bitmap, original: ReportResult): ReportResult = try {
+        recoverRegionsInternal(recognizer,bitmap,original)
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        original.copy(warnings=(original.warnings+"Bölgesel okuma tamamlanamadı; önceki sonuç korundu.").distinct())
+    }
+
+    private suspend fun recoverRegionsInternal(recognizer: TextRecognizer, bitmap: Bitmap, original: ReportResult): ReportResult {
         if (bitmap.height < 600 || !needsRecovery(original)) return original
         val allWords = mutableListOf<ScannedWord>()
         val raw = StringBuilder(original.rawText)
@@ -304,17 +316,24 @@ object ExamReportScanner {
                                 val t = processImage(recognizer,InputImage.fromBitmap(corrected,0))
                                 val candidate = ReportTableParser.parse(t.text,extractWords(t,0f),corrected.width)
                                 if (candidate.foundCount > 0) {
-                                    first = reconcilePasses(first,candidate).let { it.copy(warnings=(it.warnings+"Belge sınırı ve perspektif düzeltme geçişi uygulandı.").distinct()) }
+                                    val previous = first
+                                    first = (if (previous.foundCount == 0 && previous.conflictingSubjectKeys.isEmpty() && previous.conflictingTopicIdentities.isEmpty()) candidate else reconcilePasses(previous,candidate)).let { it.copy(warnings=(it.warnings+"Belge sınırı ve perspektif düzeltme geçişi uygulandı.").distinct()) }
                                 }
+                            } catch (ex: kotlinx.coroutines.CancellationException) {
+                                throw ex
+                            } catch (ex: Exception) {
+                                first = first.copy(warnings=(first.warnings+"Perspektif okuması tamamlanamadı; önceki sonuç korundu.").distinct())
                             } finally { corrected.recycle() }
                         }
                     }
                     if (first.foundCount > 0) first = recoverRegions(recognizer,bitmap,first)
                 }
-                first = first.copy(warnings=(first.warnings+quality.warnings).distinct())
+                first = first.copy(warnings=(first.warnings+quality.warnings).distinct(),
+                    sourceRows = sourceRows(text,first,bitmap.width,bitmap.height),
+                    sourceAspectRatio = bitmap.width.toFloat()/bitmap.height)
                 if (first.foundCount > 0 || first.conflictingSubjectKeys.isNotEmpty()) return@withContext first
                 // Missing EXIF or a sideways scan: try bounded alternate orientations only when no scores were found.
-                var best = first
+                var best = first.copy(sourceRows = emptyList(), sourceAspectRatio = 0f)
                 for (angle in listOf(90f, 270f, 180f)) {
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     val rotated = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, Matrix().apply { setRotate(angle) }, true)
@@ -418,6 +437,14 @@ object ExamReportScanner {
             }
         }
 
+    private fun sourceRows(text: Text, result: ReportResult, width: Int, height: Int): List<ReportSourceRow> =
+        text.textBlocks.flatMap { it.lines }.mapNotNull { line ->
+            val key = ReportTableParser.sourceSubjectKey(line.text,result) ?: return@mapNotNull null
+            val b = line.boundingBox ?: return@mapNotNull null
+            ReportSourceRow(key,(b.left.toFloat()/width).coerceIn(0f,1f),(b.top.toFloat()/height).coerceIn(0f,1f),
+                (b.right.toFloat()/width).coerceIn(0f,1f),(b.bottom.toFloat()/height).coerceIn(0f,1f))
+        }.distinct()
+
     private fun extractWords(text: Text, yOffset: Float): List<ScannedWord> =
         text.textBlocks.flatMap { b -> b.lines }.flatMap { l ->
             l.elements.mapNotNull { e ->
@@ -495,6 +522,17 @@ object ReportTableParser {
     private val ydtAliases = listOf(
         Alias("ydt_dil", "Yabancı Dil (YDT)", 80, listOf("yabanci dil ydt", "yabanci dil ingilizce", "yabanci dil", "ydt ingilizce", "ingilizce ydt", "ingilizce", "ydt", "dil"))
     )
+
+    fun sourceSubjectKey(line: String, result: ReportResult): String? {
+        val active = when(result.detectedExamType) {
+            "YDT" -> ydtAliases
+            "AYT" -> when(result.detectedTrack) { "EA" -> aytEaAliases; "SÖZ" -> aytSozAliases; else -> aytSayAliases }
+            else -> if ((result.counts.keys + result.conflictingSubjectKeys).any { it in setOf("tyt_sosyal","tyt_matematik","tyt_fen") }) tytFourGroupAliases else tytDetailedAliases
+        }
+        val normalized = normalize(line)
+        return active.flatMap { alias -> alias.names.map { it to alias.key } }.sortedByDescending { it.first.length }
+            .firstOrNull { (name,_) -> normalized == name || normalized.startsWith("$name ") }?.second
+    }
 
     private data class PublisherRule(val displayName: String, val tokens: List<String>, val allowYayinlariSuffix: Boolean)
 

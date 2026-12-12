@@ -65,6 +65,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -217,11 +218,12 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showAtlasDialog by remember { mutableStateOf(false) }
     var openSelectedDetail by remember { mutableStateOf(false) }
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
     var showStatisticsDetails by remember { mutableStateOf(false) }
-    var showAddExam by remember { mutableStateOf(false) }
-    var editingExam by remember { mutableStateOf<ExamRecord?>(null) }
-    var pendingPdfUri by remember { mutableStateOf<Uri?>(null) }
+    var showAddExam by rememberSaveable { mutableStateOf(false) }
+    var editingExamId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val editingExamId = exam.ids.firstOrNull { it.id == editingExamId }
+    var pendingPdfUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var pendingChronometer by remember { mutableStateOf<ChronometerResult?>(null) }
     var showChronometerDialog by remember { mutableStateOf(false) }
     var showAddQuestion by remember { mutableStateOf(false) }
@@ -263,10 +265,11 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
         }
     }
 
-    val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            editingExam = null
+            editingExamId = null
             pendingChronometer = null
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             pendingPdfUri = uri
             showAddExam = true
         }
@@ -299,7 +302,7 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
                     showAddExam = tab == 1,
                     showAddQuestion = false,
                     onAddExam = {
-                        editingExam = null
+                        editingExamId = null
                         pendingPdfUri = null
                         pendingChronometer = null
                         showAddExam = true
@@ -321,7 +324,7 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
                             exams = exams,
                             reduceMotion = reduceMotion,
                             onAdd = {
-                                editingExam = null
+                                editingExamId = null
                                 pendingPdfUri = null
                                 pendingChronometer = null
                                 showAddExam = true
@@ -334,12 +337,12 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
                             mode = generalMode,
                             onMode = { generalMode = it },
                             onAdd = {
-                                editingExam = null
+                                editingExamId = null
                                 pendingPdfUri = null
                                 pendingChronometer = null
                                 showAddExam = true
                             },
-                            onPdf = { pdfPicker.launch("application/pdf") },
+                            onPdf = { pdfPicker.launch(arrayOf("application/pdf")) },
                             onChronometer = { showChronometerDialog = true },
                             onDetail = { openedExam = it }
                         )
@@ -348,7 +351,7 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
                             category = analysisMode,
                             onCategory = { analysisMode = it },
                             onAdd = {
-                                editingExam = null
+                                editingExamId = null
                                 pendingPdfUri = null
                                 pendingChronometer = null
                                 showAddExam = true
@@ -455,7 +458,7 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
             onDismiss = { showChronometerDialog = false },
             onFinishToEntry = { result ->
                 showChronometerDialog = false
-                editingExam = null
+                editingExamId = null
                 pendingPdfUri = null
                 pendingChronometer = result
                 showAddExam = true
@@ -473,7 +476,7 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
             onDismiss = {
                 if (!savingExam) {
                     showAddExam = false
-                    editingExam = null
+                    editingExamId = null
                     pendingPdfUri = null
                     pendingChronometer = null
                 }
@@ -517,7 +520,7 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
                             exams.clear()
                             exams.addAll(updatedList)
                             showAddExam = false
-                            editingExam = null
+                            editingExamId = null
                             pendingPdfUri = null
                             pendingChronometer = null
                             tab = 1

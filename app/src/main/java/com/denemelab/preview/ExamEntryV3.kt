@@ -35,6 +35,13 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.snapshots.SnapshotStateMap
+import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -61,6 +68,29 @@ private val Muted = DlColors.Muted
 private val Hairline = DlColors.Border
 private val Paper = DlColors.Surface
 private val Soft = DlColors.Subtle
+
+private val ScoresDraftSaver = listSaver<SnapshotStateMap<String, Pair<Int,Int>>, String>(
+    save = { map -> map.flatMap { (key,pair) -> listOf(key,pair.first.toString(),pair.second.toString()) } },
+    restore = { items -> mutableStateMapOf<String,Pair<Int,Int>>().apply {
+        items.chunked(3).filter { it.size==3 }.forEach { put(it[0],it[1].toInt() to it[2].toInt()) }
+    } }
+)
+private val DurationDraftSaver = listSaver<SnapshotStateMap<String,Int>,String>(
+    save = { map -> map.flatMap { (key,value) -> listOf(key,value.toString()) } },
+    restore = { items -> mutableStateMapOf<String,Int>().apply { items.chunked(2).filter { it.size==2 }.forEach { put(it[0],it[1].toInt()) } } }
+)
+private val IssueDraftSaver = listSaver<SnapshotStateList<ExamTopicIssue>,String>(
+    save = { rows -> rows.flatMap { listOf(it.lessonKey,it.lessonName,it.topic,it.kind,it.count.toString(),it.reason,it.provenance) } },
+    restore = { items -> mutableStateListOf<ExamTopicIssue>().apply {
+        items.chunked(7).filter { it.size==7 }.forEach { add(ExamTopicIssue(it[0],it[1],it[2],it[3],it[4].toInt(),it[5],it[6])) }
+    } }
+)
+private val OutcomeDraftSaver = listSaver<SnapshotStateList<TopicOutcome>,String>(
+    save = { rows -> rows.flatMap { listOf(it.lessonKey,it.lessonName,it.topic,it.correct.toString(),it.wrong.toString(),it.blank.toString(),it.provenance) } },
+    restore = { items -> mutableStateListOf<TopicOutcome>().apply {
+        items.chunked(7).filter { it.size==7 }.forEach { add(TopicOutcome(it[0],it[1],it[2],it[3].toInt(),it[4].toInt(),it[5].toInt(),it[6])) }
+    } }
+)
 
 data class ExamEntrySubmission(
     val exam: ExamRecord,
@@ -211,29 +241,29 @@ fun ExamEntryV3(
     onSave: (ExamEntrySubmission) -> Unit
 ) {
     val context = LocalContext.current
-    var selectedMethod by remember(editingExam, initialPdfUri, initialPhotoUri) {
+    var selectedMethod by rememberSaveable(editingExam, initialPdfUri, initialPhotoUri) {
         mutableStateOf(if (initialPdfUri != null || initialPhotoUri != null) "Fotoğraf ile Ekle" else "Manuel Ekle")
     }
-    var examName by remember(editingExam) { mutableStateOf(editingExam?.name.orEmpty()) }
-    var publisherName by remember(editingExam) { mutableStateOf(editingExam?.publisher.orEmpty()) }
-    var newLogo by remember { mutableStateOf<Uri?>(null) }
-    var examCategory by remember(editingExam, initialChronometer) {
+    var examName by rememberSaveable(editingExam) { mutableStateOf(editingExam?.name.orEmpty()) }
+    var publisherName by rememberSaveable(editingExam) { mutableStateOf(editingExam?.publisher.orEmpty()) }
+    var newLogo by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var examCategory by rememberSaveable(editingExam, initialChronometer) {
         mutableStateOf(editingExam?.category ?: initialChronometer?.category ?: "Genel")
     }
-    var examType by remember(editingExam, initialChronometer) {
+    var examType by rememberSaveable(editingExam, initialChronometer) {
         mutableStateOf(editingExam?.examType ?: initialChronometer?.examType ?: "TYT")
     }
-    var track by remember(editingExam, initialChronometer) {
+    var track by rememberSaveable(editingExam, initialChronometer) {
         mutableStateOf(
             editingExam?.track?.takeIf { it.isNotBlank() }
                 ?: initialChronometer?.track?.takeIf { it.isNotBlank() }
                 ?: "SAY"
         )
     }
-    var branchSubject by remember(editingExam, initialChronometer) {
+    var branchSubject by rememberSaveable(editingExam, initialChronometer) {
         mutableStateOf(editingExam?.subject ?: initialChronometer?.branchSubject.orEmpty())
     }
-    var branchCount by remember(editingExam) {
+    var branchCount by rememberSaveable(editingExam) {
         mutableStateOf(
             if (editingExam != null && editingExam.category == "Branş") {
                 (editingExam.correct + editingExam.wrong + editingExam.blank).coerceIn(1, 120).toString()
@@ -242,29 +272,29 @@ fun ExamEntryV3(
             }
         )
     }
-    var branchCorrect by remember(editingExam) {
+    var branchCorrect by rememberSaveable(editingExam) {
         mutableIntStateOf(if (editingExam?.category == "Branş") editingExam.correct else 0)
     }
-    var branchWrong by remember(editingExam) {
+    var branchWrong by rememberSaveable(editingExam) {
         mutableIntStateOf(if (editingExam?.category == "Branş") editingExam.wrong else 0)
     }
-    var mood by remember(editingExam) { mutableStateOf(editingExam?.mood ?: "Normal") }
-    var difficulty by remember(editingExam) { mutableStateOf(editingExam?.difficulty ?: "Belirtilmedi") }
+    var mood by rememberSaveable(editingExam) { mutableStateOf(editingExam?.mood ?: "Normal") }
+    var difficulty by rememberSaveable(editingExam) { mutableStateOf(editingExam?.difficulty ?: "Belirtilmedi") }
 
     val initialDurationSec = editingExam?.durationSeconds ?: initialChronometer?.totalSeconds ?: 0
-    var durationMinutesText by remember(editingExam, initialChronometer) {
+    var durationMinutesText by rememberSaveable(editingExam, initialChronometer) {
         mutableStateOf(if (initialDurationSec > 0) ((initialDurationSec + 30) / 60).coerceAtLeast(1).toString() else "")
     }
-    var exactDurationSeconds by remember(editingExam, initialChronometer) {
+    var exactDurationSeconds by rememberSaveable(editingExam, initialChronometer) {
         mutableIntStateOf(initialDurationSec)
     }
-    val lessonDurations = remember(editingExam, initialChronometer) {
+    val lessonDurations = rememberSaveable(editingExam, initialChronometer, saver = DurationDraftSaver) {
         mutableStateMapOf<String, Int>().apply {
             putAll(editingExam?.lessonDurationsSec ?: initialChronometer?.lessonDurationsSec.orEmpty())
         }
     }
 
-    var examDate by remember(editingExam) {
+    var examDate by rememberSaveable(editingExam) {
         mutableLongStateOf(
             editingExam?.examDate ?: Calendar.getInstance().apply {
                 set(Calendar.HOUR_OF_DAY, 0)
@@ -279,24 +309,26 @@ fun ExamEntryV3(
         if (uri != null) newLogo = uri
     }
 
-    var resultsImage by remember(initialPdfUri, initialPhotoUri) { mutableStateOf(initialPdfUri ?: initialPhotoUri) }
-    var isPdfDocument by remember(initialPdfUri) { mutableStateOf(initialPdfUri != null) }
+    var resultsImage by rememberSaveable(initialPdfUri, initialPhotoUri) { mutableStateOf(initialPdfUri ?: initialPhotoUri) }
+    var isPdfDocument by rememberSaveable(initialPdfUri) { mutableStateOf(initialPdfUri != null) }
     var scanNonce by remember { mutableIntStateOf(0) }
-    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
-    var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+    var pendingCameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var pendingCameraFile by rememberSaveable { mutableStateOf<File?>(null) }
 
+    // Scores survive recreation; approval never does. Re-read the source without overwriting restored edits.
+    var importedDraft by rememberSaveable { mutableStateOf(false) }
     var reportResult by remember { mutableStateOf<ReportResult?>(null) }
     var reportError by remember { mutableStateOf<String?>(null) }
     var readingReport by remember { mutableStateOf(false) }
     var reviewedReport by remember { mutableStateOf(false) }
     val verifiedKeys = remember { mutableStateMapOf<String, Boolean>() }
 
-    val issueItems = remember(editingExam) {
+    val issueItems = rememberSaveable(editingExam, saver = IssueDraftSaver) {
         mutableStateListOf<ExamTopicIssue>().apply {
             if (editingExam != null) addAll(editingExam.topicIssues)
         }
     }
-    val successItems = remember(editingExam) {
+    val successItems = rememberSaveable(editingExam, saver = OutcomeDraftSaver) {
         mutableStateListOf<TopicOutcome>().apply {
             if (editingExam != null) addAll(editingExam.topicOutcomes)
         }
@@ -304,8 +336,8 @@ fun ExamEntryV3(
     var editingIssue by remember { mutableStateOf<Pair<String, String>?>(null) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
 
-    var fourGroupTyt by remember(editingExam) { mutableStateOf(editingExam?.let { it.examType == "TYT" && it.parts.size == 4 } == true) }
-    val numbers = remember(editingExam) {
+    var fourGroupTyt by rememberSaveable(editingExam) { mutableStateOf(editingExam?.let { it.examType == "TYT" && it.parts.size == 4 } == true) }
+    val numbers = rememberSaveable(editingExam, saver = ScoresDraftSaver) {
         mutableStateMapOf<String, Pair<Int, Int>>().apply {
             if (editingExam != null && editingExam.parts.isNotEmpty()) {
                 val rawMap = editingExam.parts.associate { it.key to (it.correct to it.wrong) }
@@ -316,6 +348,7 @@ fun ExamEntryV3(
 
     fun triggerDocumentScan(uri: Uri, isPdf: Boolean) {
         selectedMethod = "Fotoğraf ile Ekle"
+        importedDraft = false
         reportResult = null
         reportError = null
         reviewedReport = false
@@ -326,14 +359,16 @@ fun ExamEntryV3(
         scanNonce += 1
     }
 
-    val reportPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val reportPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             triggerDocumentScan(uri, isPdf = false)
         }
     }
 
-    val pdfReportPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+    val pdfReportPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             triggerDocumentScan(uri, isPdf = true)
         }
     }
@@ -393,6 +428,14 @@ fun ExamEntryV3(
                 reportResult = null
                 return@LaunchedEffect
             }
+            if (importedDraft) {
+                // Manual corrections restored from saved state are not replaced by a fresh OCR reading.
+                verifiedKeys.clear()
+                if (examType == parsed.detectedExamType && (examType != "AYT" || track == parsed.detectedTrack)) {
+                    parsed.counts.forEach { (key,value) -> if (numbers[key] == value) verifiedKeys[key] = true }
+                }
+                return@LaunchedEffect
+            }
             val detectedType = parsed.detectedExamType.ifBlank { "TYT" }
             examType = detectedType
             examCategory = "Genel"
@@ -413,6 +456,7 @@ fun ExamEntryV3(
             issueItems.addAll(parsed.topics)
             successItems.clear()
             successItems.addAll(parsed.outcomes)
+            importedDraft = true
             if (examName.isBlank() && parsed.title.isNotBlank()) {
                 examName = parsed.title
             }
@@ -786,7 +830,8 @@ fun ExamEntryV3(
                         PhotoImportPanel(
                             documentUri = resultsImage,
                             isPdf = isPdfDocument,
-                            onPickGallery = { if (!readingReport) reportPicker.launch("image/*") },
+                            report = reportResult,
+                            onPickGallery = { if (!readingReport) reportPicker.launch(arrayOf("image/*")) },
                             onTakeCamera = {
                                 if (!readingReport) runCatching {
                                     val (uri, file) = AppImageStorage.createCameraCaptureUri(context, "ocr")
@@ -800,10 +845,11 @@ fun ExamEntryV3(
                                     reportError = err.localizedMessage ?: "Kamera başlatılamadı."
                                 }
                             },
-                            onPickPdf = { if (!readingReport) pdfReportPicker.launch("application/pdf") },
+                            onPickPdf = { if (!readingReport) pdfReportPicker.launch(arrayOf("application/pdf")) },
                             onRescan = {
                                 if (resultsImage != null && !readingReport) {
                                     reviewedReport = false
+                                    importedDraft = false
                                     scanNonce += 1
                                 }
                             }
@@ -1472,6 +1518,7 @@ private fun SmallStepButton(
 private fun PhotoImportPanel(
     documentUri: Uri?,
     isPdf: Boolean,
+    report: ReportResult?,
     onPickGallery: () -> Unit,
     onTakeCamera: () -> Unit,
     onPickPdf: () -> Unit,
@@ -1481,6 +1528,7 @@ private fun PhotoImportPanel(
     if (showFullPhoto && documentUri != null && !isPdf) {
         Dialog(onDismissRequest = { showFullPhoto = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             Surface(modifier = Modifier.fillMaxWidth(0.98f).fillMaxHeight(0.96f), color = Paper, shape = RoundedCornerShape(24.dp)) {
+                var showEvidence by remember { mutableStateOf(true) }
                 var zoom by remember { mutableStateOf(1f) }
                 var offset by remember { mutableStateOf(Offset.Zero) }
                 val transform = rememberTransformableState { zoomChange, panChange, _ ->
@@ -1494,10 +1542,35 @@ private fun PhotoImportPanel(
                         IconButton(onClick = { showFullPhoto = false }) { Icon(Icons.Rounded.Close, "Kapat") }
                     }
                     Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().transformable(transform), contentAlignment = Alignment.Center) {
-                        AsyncImage(model = documentUri, contentDescription = "Büyütülebilir sonuç belgesi",
-                            modifier = Modifier.fillMaxSize().graphicsLayer {
-                                scaleX = zoom; scaleY = zoom; translationX = offset.x; translationY = offset.y
-                            }, contentScale = ContentScale.Fit)
+                        Box(Modifier.fillMaxSize().graphicsLayer {
+                            scaleX = zoom; scaleY = zoom; translationX = offset.x; translationY = offset.y
+                        }) {
+                            AsyncImage(model = documentUri, contentDescription = "Büyütülebilir sonuç belgesi",
+                                modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                            val evidence = report
+                            if (showEvidence && evidence != null && evidence.sourceAspectRatio > 0f) {
+                                Canvas(Modifier.fillMaxSize()) {
+                                    val w = minOf(size.width, size.height * evidence.sourceAspectRatio)
+                                    val h = w / evidence.sourceAspectRatio
+                                    val x = (size.width-w)/2; val y = (size.height-h)/2
+                                    for (row in evidence.sourceRows) {
+                                        val uncertain = row.lessonKey !in evidence.counts || row.lessonKey in evidence.conflictingSubjectKeys
+                                        val color = if (uncertain) DlColors.Warning else DlColors.Positive
+                                        val rect = Size((row.right-row.left)*w,(row.bottom-row.top)*h)
+                                        if (rect.width > 0 && rect.height > 0) {
+                                            drawRect(color.copy(alpha=.13f), Offset(x+row.left*w,y+row.top*h),rect)
+                                            drawRect(color, Offset(x+row.left*w,y+row.top*h),rect,style=Stroke(width=2.dp.toPx()))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if (report?.sourceRows?.isNotEmpty() == true) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(checked = showEvidence, onCheckedChange = { showEvidence = it })
+                            Text("Okunan ders etiketleri: yeşil · belirsiz etiketler: turuncu", color = Muted, fontSize = 11.sp)
+                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("Yakınlaştır", color = Muted, fontSize = 12.sp)
