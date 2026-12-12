@@ -44,17 +44,19 @@ fun DifficultyPicker(
     onSelected: (String) -> Unit,
     reduceMotion: Boolean = false
 ) {
+    val dl = LocalLegacyTones.current
+
     Column(Modifier.fillMaxWidth()) {
         Text(
             text = "Deneme zorluğu",
-            color = DlColors.Ink,
+            color = dl.Ink,
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold
         )
         Spacer(Modifier.height(5.dp))
         Text(
             text = "Sana ne kadar zor geldi? Analizde öznel bağlam olarak gösterilir.",
-            color = DlColors.Muted,
+            color = dl.Muted,
             fontSize = 11.sp
         )
         Spacer(Modifier.height(6.dp))
@@ -79,6 +81,8 @@ fun DifficultyPicker(
 
 @Composable
 private fun DifficultyArc(selected: String, reduceMotion: Boolean) {
+    val dl = LocalLegacyTones.current
+
     val level = ExamDifficulty.index(selected)
     val target = if (level >= 0) 180f + (level + 0.5f) * 36f else 270f
     val angle by animateFloatAsState(
@@ -115,18 +119,18 @@ private fun DifficultyArc(selected: String, reduceMotion: Boolean) {
                 center.y + sin(a).toFloat() * radius * 0.78f
             )
             drawLine(
-                color = DlColors.Ink,
+                color = dl.Ink,
                 start = center,
                 end = pointer,
                 strokeWidth = 3.dp.toPx(),
                 cap = StrokeCap.Round
             )
-            drawCircle(DlColors.Ink, 6.dp.toPx(), center)
-            drawCircle(Color.White, 2.dp.toPx(), center)
+            drawCircle(dl.Ink, 6.dp.toPx(), center)
+            drawCircle(dl.OnInk, 2.dp.toPx(), center)
         }
         Text(
             text = if (level >= 0) selected else "Seçilmedi",
-            color = DlColors.Ink,
+            color = dl.Ink,
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold
         )
@@ -136,13 +140,15 @@ private fun DifficultyArc(selected: String, reduceMotion: Boolean) {
 
 @Composable
 fun DifficultyMiniBadge(level: String) {
+    val dl = LocalLegacyTones.current
+
     val index = ExamDifficulty.index(level)
     if (index < 0) return
     val dotColor = ExamDifficulty.colors[index]
     Surface(
         shape = RoundedCornerShape(9.dp),
-        color = DlColors.Subtle,
-        border = BorderStroke(1.dp, DlColors.Border)
+        color = dl.Subtle,
+        border = BorderStroke(1.dp, dl.Border)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
@@ -156,7 +162,7 @@ fun DifficultyMiniBadge(level: String) {
             Spacer(Modifier.width(5.dp))
             Text(
                 text = level,
-                color = DlColors.Ink,
+                color = dl.Ink,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.SemiBold
             )

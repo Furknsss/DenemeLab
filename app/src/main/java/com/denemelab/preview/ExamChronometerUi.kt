@@ -220,6 +220,8 @@ fun ExamChronometerDialog(
     onDismiss: () -> Unit,
     onFinishToEntry: (ChronometerResult) -> Unit
 ) {
+    val dl = LocalLegacyTones.current
+
     val view = LocalView.current
     DisposableEffect(view) {
         val previous = view.keepScreenOn
@@ -258,7 +260,7 @@ fun ExamChronometerDialog(
                 .fillMaxWidth(0.95f)
                 .fillMaxHeight(0.90f),
             shape = RoundedCornerShape(28.dp),
-            color = DlColors.Surface
+            color = dl.Surface
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
@@ -270,7 +272,7 @@ fun ExamChronometerDialog(
                     Icon(
                         imageVector = Icons.Rounded.Timer,
                         contentDescription = null,
-                        tint = DlColors.Ink,
+                        tint = dl.Ink,
                         modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -278,11 +280,11 @@ fun ExamChronometerDialog(
                         text = "ÖSYM Kronometresi",
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold,
-                        color = DlColors.Ink,
+                        color = dl.Ink,
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Kapat", tint = DlColors.Ink)
+                        Icon(Icons.Rounded.Close, contentDescription = "Kapat", tint = dl.Ink)
                     }
                 }
 
@@ -369,7 +371,7 @@ fun ExamChronometerDialog(
                         text = "Sınav Yapılandırması",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = DlColors.Ink
+                        color = dl.Ink
                     )
                     Spacer(modifier = Modifier.height(8.dp))
 
@@ -481,13 +483,13 @@ fun ExamChronometerDialog(
                         text = "Ders التوزيع / Tur (Lap) Seçimi",
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = DlColors.Ink
+                        color = dl.Ink
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "Çözdüğün derse dokunarak süreyi o derse yazabilirsin.",
                         fontSize = 11.sp,
-                        color = DlColors.Muted
+                        color = dl.Muted
                     )
                     Spacer(modifier = Modifier.height(10.dp))
 
@@ -504,9 +506,9 @@ fun ExamChronometerDialog(
                                 .fillMaxWidth()
                                 .padding(bottom = 7.dp),
                             shape = RoundedCornerShape(15.dp),
-                            color = if (active) DlColors.Ink else DlColors.Subtle,
-                            contentColor = if (active) Color.White else DlColors.Ink,
-                            border = if (active) null else BorderStroke(1.dp, DlColors.Border)
+                            color = if (active) dl.Ink else dl.Subtle,
+                            contentColor = if (active) dl.OnInk else dl.Ink,
+                            border = if (active) null else BorderStroke(1.dp, dl.Border)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -517,21 +519,21 @@ fun ExamChronometerDialog(
                                     text = option.title,
                                     fontSize = 13.sp,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (active) Color.White else DlColors.Ink
+                                    color = if (active) dl.OnInk else dl.Ink
                                 )
                                 Text(
                                     text = ExamChronometerLogic.formatDurationClock(spentSec),
                                     fontSize = 12.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (active) Color.White else DlColors.Body
+                                    color = if (active) dl.OnInk else dl.Body
                                 )
                             }
                         }
                     }
                 }
 
-                HorizontalDivider(color = DlColors.Border)
+                HorizontalDivider(color = dl.Border)
                 Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)) {
                     DlPrimaryButton(
                         text = "Bitir & Deneme Kaydına Aktar",

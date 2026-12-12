@@ -102,14 +102,16 @@ fun DlCard(
     contentPadding: PaddingValues = PaddingValues(18.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val dl = LocalLegacyTones.current
+
     val shape = RoundedCornerShape(22.dp)
-    val border = BorderStroke(1.dp, DlColors.Border)
+    val border = BorderStroke(1.dp, dl.Border)
     if (onClick != null) {
         Surface(
             onClick = onClick,
             modifier = modifier,
             shape = shape,
-            color = DlColors.Surface,
+            color = dl.Surface,
             border = border
         ) {
             Column(
@@ -121,7 +123,7 @@ fun DlCard(
         Surface(
             modifier = modifier,
             shape = shape,
-            color = DlColors.Surface,
+            color = dl.Surface,
             border = border
         ) {
             Column(
@@ -183,6 +185,8 @@ fun DlSectionHeader(
     trailing: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val dl = LocalLegacyTones.current
+
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -193,7 +197,7 @@ fun DlSectionHeader(
                 text = title,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
-                color = DlColors.Ink,
+                color = dl.Ink,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -202,7 +206,7 @@ fun DlSectionHeader(
                 Text(
                     text = subtitle,
                     fontSize = 12.sp,
-                    color = DlColors.Muted,
+                    color = dl.Muted,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -222,9 +226,11 @@ fun DlPill(
     modifier: Modifier = Modifier,
     icon: ImageVector? = null
 ) {
-    val containerColor = if (selected) DlColors.Accent else DlColors.Subtle
-    val contentColor = if (selected) Color.White else DlColors.Body
-    val border = if (selected) null else BorderStroke(1.dp, DlColors.Border)
+    val dl = LocalLegacyTones.current
+
+    val containerColor = if (selected) dl.Accent else dl.Subtle
+    val contentColor = if (selected) dl.OnInk else dl.Body
+    val border = if (selected) null else BorderStroke(1.dp, dl.Border)
     Surface(
         onClick = onClick,
         modifier = modifier,
@@ -262,8 +268,8 @@ fun DlPill(
 fun DlBadge(
     text: String,
     modifier: Modifier = Modifier,
-    containerColor: Color = DlColors.Subtle,
-    contentColor: Color = DlColors.Ink,
+    containerColor: Color = LocalLegacyTones.current.Subtle,
+    contentColor: Color = LocalLegacyTones.current.Ink,
     icon: ImageVector? = null
 ) {
     Surface(
@@ -306,20 +312,22 @@ fun DlEmptyState(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null
 ) {
+    val dl = LocalLegacyTones.current
+
     DlCard(modifier = modifier.fillMaxWidth()) {
         if (icon != null) {
             Surface(
                 modifier = Modifier.size(44.dp),
                 shape = CircleShape,
-                color = DlColors.Subtle,
-                border = BorderStroke(1.dp, DlColors.Border)
+                color = dl.Subtle,
+                border = BorderStroke(1.dp, dl.Border)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
                         modifier = Modifier.size(22.dp),
-                        tint = DlColors.Ink
+                        tint = dl.Ink
                     )
                 }
             }
@@ -329,13 +337,13 @@ fun DlEmptyState(
             text = title,
             fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
-            color = DlColors.Ink
+            color = dl.Ink
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = message,
             fontSize = 13.sp,
-            color = DlColors.Muted,
+            color = dl.Muted,
             lineHeight = 18.sp
         )
         if (!actionLabel.isNullOrBlank() && onAction != null) {
@@ -356,16 +364,18 @@ fun DlPrimaryButton(
     enabled: Boolean = true,
     icon: ImageVector? = null
 ) {
+    val dl = LocalLegacyTones.current
+
     Button(
         onClick = onClick,
         modifier = modifier.height(48.dp),
         enabled = enabled,
         shape = RoundedCornerShape(16.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = DlColors.Ink,
-            contentColor = Color.White,
-            disabledContainerColor = DlColors.Track,
-            disabledContentColor = DlColors.Muted
+            containerColor = dl.Ink,
+            contentColor = dl.OnInk,
+            disabledContainerColor = dl.Track,
+            disabledContentColor = dl.Muted
         ),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
     ) {
@@ -395,17 +405,19 @@ fun DlSecondaryButton(
     enabled: Boolean = true,
     icon: ImageVector? = null
 ) {
+    val dl = LocalLegacyTones.current
+
     OutlinedButton(
         onClick = onClick,
         modifier = modifier.height(48.dp),
         enabled = enabled,
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, if (enabled) DlColors.Border else DlColors.Track),
+        border = BorderStroke(1.dp, if (enabled) dl.Border else dl.Track),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = DlColors.Subtle,
-            contentColor = DlColors.Ink,
-            disabledContainerColor = DlColors.Subtle,
-            disabledContentColor = DlColors.Muted
+            containerColor = dl.Subtle,
+            contentColor = dl.Ink,
+            disabledContainerColor = dl.Subtle,
+            disabledContentColor = dl.Muted
         ),
         contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp)
     ) {
@@ -443,6 +455,8 @@ fun DlInteractiveTrendChart(
     valueFormatter: (Double) -> String = { LocalData.net(it) },
     valueUnit: String = "net"
 ) {
+    val dl = LocalLegacyTones.current
+
     val validPoints = remember(points) { points.filter { it.value.isFinite() } }
     if (validPoints.size < 2) {
         Box(
@@ -454,7 +468,7 @@ fun DlInteractiveTrendChart(
             Text(
                 text = "Gelişim grafiği için en az 2 deneme gerekiyor.",
                 fontSize = 12.sp,
-                color = DlColors.Muted
+                color = dl.Muted
             )
         }
         return
@@ -484,9 +498,9 @@ fun DlInteractiveTrendChart(
     val maxIdx = remember(validPoints) { validPoints.indices.maxByOrNull { validPoints[it].value } ?: validPoints.lastIndex }
 
     val textMeasurer = rememberTextMeasurer()
-    val axisStyle = remember { TextStyle(fontSize = 10.sp, color = DlColors.Muted, fontWeight = FontWeight.Medium) }
-    val pointLabelStyle = remember { TextStyle(fontSize = 10.sp, color = DlColors.Muted, fontWeight = FontWeight.Medium) }
-    val selectedPointStyle = remember { TextStyle(fontSize = 10.sp, color = DlColors.Accent, fontWeight = FontWeight.Bold) }
+    val axisStyle = remember { TextStyle(fontSize = 10.sp, color = dl.Muted, fontWeight = FontWeight.Medium) }
+    val pointLabelStyle = remember { TextStyle(fontSize = 10.sp, color = dl.Muted, fontWeight = FontWeight.Medium) }
+    val selectedPointStyle = remember { TextStyle(fontSize = 10.sp, color = dl.Accent, fontWeight = FontWeight.Bold) }
 
     val accessibilityText = remember(validPoints, valueUnit) {
         validPoints.joinToString(", ") { "${it.label}: ${valueFormatter(it.value)} $valueUnit" }
@@ -503,8 +517,8 @@ fun DlInteractiveTrendChart(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-                color = DlColors.Accent,
-                contentColor = Color.White
+                color = dl.Accent,
+                contentColor = dl.OnInk
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -516,7 +530,7 @@ fun DlInteractiveTrendChart(
                             text = "${active.label} • ${valueFormatter(active.value)} $valueUnit",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
+                            color = dl.OnInk,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -524,7 +538,7 @@ fun DlInteractiveTrendChart(
                             Text(
                                 text = active.subtitle,
                                 fontSize = 11.sp,
-                                color = Color(0xFFD4D4D4),
+                                color = dl.OnInk.copy(alpha=.8f),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -544,7 +558,7 @@ fun DlInteractiveTrendChart(
             Text(
                 text = "Grafiğe dokun veya parmağını yatay kaydır",
                 fontSize = 10.sp,
-                color = DlColors.Muted,
+                color = dl.Muted,
                 modifier = Modifier.padding(vertical = 4.dp)
             )
         }
@@ -599,7 +613,7 @@ fun DlInteractiveTrendChart(
                 val norm = ((tickValue - minTick) / range).toFloat().coerceIn(0f, 1f)
                 val y = plotBottom - norm * plotHeight
                 drawLine(
-                    color = DlColors.Border,
+                    color = dl.Border,
                     start = Offset(plotLeft, y),
                     end = Offset(plotRight, y),
                     strokeWidth = 1.dp.toPx(),
@@ -634,7 +648,7 @@ fun DlInteractiveTrendChart(
                 path = areaPath,
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        DlColors.Accent.copy(alpha = 0.14f * progress),
+                        dl.Accent.copy(alpha = 0.14f * progress),
                         Color.Transparent
                     ),
                     startY = plotTop,
@@ -650,7 +664,7 @@ fun DlInteractiveTrendChart(
             }
             drawPath(
                 path = linePath,
-                color = DlColors.Accent,
+                color = dl.Accent,
                 style = Stroke(
                     width = 2.5.dp.toPx(),
                     cap = StrokeCap.Round,
@@ -661,7 +675,7 @@ fun DlInteractiveTrendChart(
             selectedIndex?.let { sel ->
                 coords.getOrNull(sel)?.let { c ->
                     drawLine(
-                        color = DlColors.Accent.copy(alpha = 0.25f),
+                        color = dl.Accent.copy(alpha = 0.25f),
                         start = Offset(c.x, plotTop),
                         end = Offset(c.x, plotBottom),
                         strokeWidth = 1.dp.toPx(),
@@ -680,23 +694,23 @@ fun DlInteractiveTrendChart(
                 val isSelected = idx == selectedIndex
                 if (isSelected) {
                     drawCircle(
-                        color = DlColors.Accent.copy(alpha = 0.14f),
+                        color = dl.Accent.copy(alpha = 0.14f),
                         radius = 9.dp.toPx(),
                         center = c
                     )
                     drawCircle(
-                        color = DlColors.Accent,
+                        color = dl.Accent,
                         radius = 5.dp.toPx(),
                         center = c
                     )
                 } else {
                     drawCircle(
-                        color = DlColors.Accent,
+                        color = dl.Accent,
                         radius = 4.dp.toPx(),
                         center = c
                     )
                     drawCircle(
-                        color = Color.White,
+                        color = dl.OnInk,
                         radius = 2.dp.toPx(),
                         center = c
                     )
@@ -736,14 +750,14 @@ fun DlInteractiveTrendChart(
             Text(
                 text = validPoints.first().label,
                 fontSize = 10.sp,
-                color = DlColors.Muted,
+                color = dl.Muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = validPoints.last().label,
                 fontSize = 10.sp,
-                color = DlColors.Muted,
+                color = dl.Muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

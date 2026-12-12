@@ -30,6 +30,8 @@ fun LessonIssueButtons(
     issues: List<ExamTopicIssue>,
     onOpen: (String) -> Unit
 ) {
+    val dl = LocalLegacyTones.current
+
     Column(Modifier.fillMaxWidth()) {
         Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             listOf("Yanlış" to lesson.wrong, "Boş" to lesson.blank).forEach { (kind, count) ->
@@ -37,23 +39,23 @@ fun LessonIssueButtons(
                 Surface(
                     onClick = { onOpen(kind) },
                     enabled = count > 0 || taggedCount > 0,
-                    color = DlColors.Subtle,
+                    color = dl.Subtle,
                     shape = CircleShape,
-                    border = BorderStroke(1.dp, DlColors.Border)
+                    border = BorderStroke(1.dp, dl.Border)
                 ) {
                     Text(
                         text = "$kind detaylandır" + if (count > 0) " · $count" else "",
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
-                        color = if (count > 0) DlColors.Ink else DlColors.Muted
+                        color = if (count > 0) dl.Ink else dl.Muted
                     )
                 }
             }
         }
         if (issues.isNotEmpty()) {
             Spacer(Modifier.height(7.dp))
-            Text("${issues.size} konu kaydedildi", fontSize = 10.sp, color = DlColors.Muted)
+            Text("${issues.size} konu kaydedildi", fontSize = 10.sp, color = dl.Muted)
         }
     }
 }
@@ -72,6 +74,8 @@ fun ExamTopicEditor(
     onDismiss: () -> Unit,
     onChange: (List<ExamTopicIssue>) -> Unit
 ) {
+    val dl = LocalLegacyTones.current
+
     val matching = initial.filter { it.lessonKey == lesson.key && it.kind == kind }
     var editingTarget by remember(lesson.key, kind) { mutableStateOf<ExamTopicIssue?>(null) }
 
@@ -104,7 +108,7 @@ fun ExamTopicEditor(
                 .fillMaxWidth(0.94f)
                 .fillMaxHeight(0.82f),
             shape = RoundedCornerShape(26.dp),
-            color = DlColors.Surface
+            color = dl.Surface
         ) {
             Column(Modifier.fillMaxSize()) {
                 Row(
@@ -112,12 +116,12 @@ fun ExamTopicEditor(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(lesson.title, color = DlColors.Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text(lesson.title, color = dl.Ink, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(4.dp))
-                        Text("$kind detaylandır · toplam $total", color = DlColors.Muted, fontSize = 12.sp)
+                        Text("$kind detaylandır · toplam $total", color = dl.Muted, fontSize = 12.sp)
                     }
                     IconButton(onClick = onDismiss) {
-                        Icon(Icons.Rounded.Close, "Kapat", tint = DlColors.Ink)
+                        Icon(Icons.Rounded.Close, "Kapat", tint = dl.Ink)
                     }
                 }
                 Column(
@@ -152,8 +156,8 @@ fun ExamTopicEditor(
                                 }
                             },
                             shape = RoundedCornerShape(15.dp),
-                            color = if (isEditingThis) DlColors.Ink else DlColors.Subtle,
-                            border = BorderStroke(1.dp, if (isEditingThis) DlColors.Ink else DlColors.Border),
+                            color = if (isEditingThis) dl.Ink else dl.Subtle,
+                            border = BorderStroke(1.dp, if (isEditingThis) dl.Ink else dl.Border),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(bottom = 7.dp)
@@ -165,14 +169,14 @@ fun ExamTopicEditor(
                                 Column(Modifier.weight(1f)) {
                                     Text(
                                         text = "Hata ${index + 1} · ${issue.topic}",
-                                        color = if (isEditingThis) Color.White else DlColors.Ink,
+                                        color = if (isEditingThis) dl.OnInk else dl.Ink,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Spacer(Modifier.height(3.dp))
                                     Text(
                                         text = "${issue.count} soru · ${issue.reason}" + if (isEditingThis) " (Düzenleniyor)" else " · Düzenlemek için dokun",
-                                        color = if (isEditingThis) Color(0xFFD4D4D4) else DlColors.Muted,
+                                        color = if (isEditingThis) dl.OnInk.copy(alpha=.8f) else dl.Muted,
                                         fontSize = 11.sp
                                     )
                                 }
@@ -180,7 +184,7 @@ fun ExamTopicEditor(
                                     imageVector = Icons.Rounded.Edit,
                                     contentDescription = "Düzenle",
                                     modifier = Modifier.size(17.dp),
-                                    tint = if (isEditingThis) Color.White else DlColors.Muted
+                                    tint = if (isEditingThis) dl.OnInk else dl.Muted
                                 )
                                 IconButton(onClick = {
                                     if (editingTarget == issue) {
@@ -195,7 +199,7 @@ fun ExamTopicEditor(
                                         imageVector = Icons.Rounded.DeleteOutline,
                                         contentDescription = "Bu konuyu kaldır",
                                         modifier = Modifier.size(20.dp),
-                                        tint = if (isEditingThis) Color.White else DlColors.Muted
+                                        tint = if (isEditingThis) dl.OnInk else dl.Muted
                                     )
                                 }
                             }
@@ -211,7 +215,7 @@ fun ExamTopicEditor(
                         Text(
                             text = if (editingTarget != null) "$kind kaydını düzenle" else "Yeni $kind kaydı",
                             fontWeight = FontWeight.SemiBold,
-                            color = DlColors.Ink,
+                            color = dl.Ink,
                             fontSize = 15.sp
                         )
                         if (editingTarget != null) {
@@ -223,7 +227,7 @@ fun ExamTopicEditor(
                                 val newAvail = (total - matching.sumOf { it.count }).coerceAtLeast(0)
                                 count = if (newAvail > 0) 1 else 0
                             }) {
-                                Text("İptal", color = DlColors.Muted, fontSize = 12.sp)
+                                Text("İptal", color = dl.Muted, fontSize = 12.sp)
                             }
                         }
                     }
@@ -231,9 +235,9 @@ fun ExamTopicEditor(
                     Box {
                         Surface(
                             onClick = { topicsExpanded = true },
-                            color = DlColors.Subtle,
+                            color = dl.Subtle,
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, DlColors.Border)
+                            border = BorderStroke(1.dp, dl.Border)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -243,11 +247,11 @@ fun ExamTopicEditor(
                             ) {
                                 Text(
                                     text = topic.ifBlank { "Konu seçiniz" },
-                                    color = if (topic.isBlank()) DlColors.Muted else DlColors.Ink,
+                                    color = if (topic.isBlank()) dl.Muted else dl.Ink,
                                     fontSize = 12.sp,
                                     modifier = Modifier.weight(1f)
                                 )
-                                Icon(Icons.Rounded.ExpandMore, null, tint = DlColors.Ink)
+                                Icon(Icons.Rounded.ExpandMore, null, tint = dl.Ink)
                             }
                         }
                         DropdownMenu(
@@ -256,11 +260,11 @@ fun ExamTopicEditor(
                             modifier = Modifier
                                 .heightIn(max = 295.dp)
                                 .widthIn(min = 265.dp),
-                            containerColor = DlColors.Surface
+                            containerColor = dl.Surface
                         ) {
                             options.forEach { name ->
                                 DropdownMenuItem(
-                                    text = { Text(name, fontSize = 12.sp, color = DlColors.Ink) },
+                                    text = { Text(name, fontSize = 12.sp, color = dl.Ink) },
                                     onClick = {
                                         topic = name
                                         topicsExpanded = false
@@ -284,7 +288,7 @@ fun ExamTopicEditor(
                     Text(
                         text = "Bu konudan kaç $kind?",
                         fontSize = 13.sp,
-                        color = DlColors.Ink,
+                        color = dl.Ink,
                         fontWeight = FontWeight.Medium
                     )
                     Spacer(Modifier.height(7.dp))
@@ -297,30 +301,30 @@ fun ExamTopicEditor(
                             onClick = { count = (displayCount - 1).coerceAtLeast(1) },
                             enabled = available > 0 && displayCount > 1
                         ) {
-                            Text("−", color = DlColors.Ink)
+                            Text("−", color = dl.Ink)
                         }
                         Text(
                             text = "$displayCount",
                             fontSize = 21.sp,
-                            color = DlColors.Ink,
+                            color = dl.Ink,
                             fontWeight = FontWeight.Bold
                         )
                         OutlinedButton(
                             onClick = { count = (displayCount + 1).coerceAtMost(available) },
                             enabled = available > 0 && displayCount < available
                         ) {
-                            Text("+", color = DlColors.Ink)
+                            Text("+", color = dl.Ink)
                         }
                         Text(
                             text = "$displayCount · $available soru kaldı",
                             fontSize = 11.sp,
-                            color = DlColors.Muted
+                            color = dl.Muted
                         )
                     }
                     Spacer(Modifier.height(13.dp))
                     Text(
                         text = "Hata nedeni",
-                        color = DlColors.Ink,
+                        color = dl.Ink,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -328,9 +332,9 @@ fun ExamTopicEditor(
                     Box {
                         Surface(
                             onClick = { reasonsExpanded = true },
-                            color = DlColors.Subtle,
+                            color = dl.Subtle,
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, DlColors.Border)
+                            border = BorderStroke(1.dp, dl.Border)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -340,21 +344,21 @@ fun ExamTopicEditor(
                             ) {
                                 Text(
                                     text = reason,
-                                    color = DlColors.Ink,
+                                    color = dl.Ink,
                                     modifier = Modifier.weight(1f),
                                     fontSize = 12.sp
                                 )
-                                Icon(Icons.Rounded.ExpandMore, null, tint = DlColors.Ink)
+                                Icon(Icons.Rounded.ExpandMore, null, tint = dl.Ink)
                             }
                         }
                         DropdownMenu(
                             expanded = reasonsExpanded,
                             onDismissRequest = { reasonsExpanded = false },
-                            containerColor = DlColors.Surface
+                            containerColor = dl.Surface
                         ) {
                             TopicBreakdown.reasons.forEach { option ->
                                 DropdownMenuItem(
-                                    text = { Text(option, fontSize = 12.sp, color = DlColors.Ink) },
+                                    text = { Text(option, fontSize = 12.sp, color = dl.Ink) },
                                     onClick = {
                                         reason = option
                                         reasonsExpanded = false
@@ -394,7 +398,7 @@ fun ExamTopicEditor(
                         },
                         enabled = canSave,
                         shape = RoundedCornerShape(14.dp),
-                        color = if (canSave) DlColors.Ink else DlColors.Border,
+                        color = if (canSave) dl.Ink else dl.Border,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
@@ -406,12 +410,12 @@ fun ExamTopicEditor(
                                 imageVector = if (editingTarget != null) Icons.Rounded.Check else Icons.Rounded.Add,
                                 contentDescription = null,
                                 modifier = Modifier.size(17.dp),
-                                tint = if (canSave) Color.White else DlColors.Muted
+                                tint = if (canSave) dl.OnInk else dl.Muted
                             )
                             Spacer(Modifier.width(6.dp))
                             Text(
                                 text = if (editingTarget != null) "Güncelle" else "Ekle",
-                                color = if (canSave) Color.White else DlColors.Muted,
+                                color = if (canSave) dl.OnInk else dl.Muted,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -419,14 +423,14 @@ fun ExamTopicEditor(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
-                HorizontalDivider(color = DlColors.Border)
+                HorizontalDivider(color = dl.Border)
                 TextButton(
                     onClick = onDismiss,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 5.dp)
                 ) {
-                    Text("Bitti", color = DlColors.Ink, fontWeight = FontWeight.SemiBold)
+                    Text("Bitti", color = dl.Ink, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

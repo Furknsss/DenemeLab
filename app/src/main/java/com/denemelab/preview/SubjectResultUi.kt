@@ -33,6 +33,8 @@ fun SubjectBreakdownSection(
     issues: List<ExamTopicIssue> = emptyList(),
     lessonDurationsSec: Map<String, Int> = emptyMap()
 ) {
+    val dl = LocalLegacyTones.current
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         parts.forEach { score ->
             val normalized = (score.net / score.questions.toDouble()).toFloat().coerceIn(0f, 1f)
@@ -49,18 +51,18 @@ fun SubjectBreakdownSection(
                         modifier = Modifier.weight(1f),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = DlColors.Ink
+                        color = dl.Ink
                     )
                     if (spentSec > 0) {
                         Text(
                             text = "${ExamChronometerLogic.formatShortDuration(spentSec)}  ·  ",
-                            color = DlColors.Muted,
+                            color = dl.Muted,
                             fontSize = 11.sp
                         )
                     }
                     Text(
                         text = LocalData.net(score.net) + " net",
-                        color = DlColors.Ink,
+                        color = dl.Ink,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -70,27 +72,27 @@ fun SubjectBreakdownSection(
                     Modifier
                         .fillMaxWidth()
                         .height(5.dp)
-                        .background(DlColors.Subtle, CircleShape)
+                        .background(dl.Subtle, CircleShape)
                 ) {
                     Box(
                         Modifier
                             .fillMaxWidth(animated)
                             .fillMaxHeight()
-                            .background(DlColors.Ink, CircleShape)
+                            .background(dl.Ink, CircleShape)
                     )
                 }
                 Spacer(Modifier.height(5.dp))
                 Text(
                     text = "${score.correct} doğru  ·  ${score.wrong} yanlış  ·  ${score.blank} boş  ·  ${score.questions} soru",
                     fontSize = 11.sp,
-                    color = DlColors.Muted
+                    color = dl.Muted
                 )
                 issues.filter { it.lessonKey == score.key }.forEach { issue ->
                     Spacer(Modifier.height(5.dp))
                     Text(
                         text = "• ${issue.topic} · ${issue.count} ${issue.kind.lowercase()} · ${issue.reason}",
                         fontSize = 11.sp,
-                        color = DlColors.Muted,
+                        color = dl.Muted,
                         lineHeight = 15.sp
                     )
                 }
@@ -107,6 +109,8 @@ fun ExamDetailsV2(
     onDelete: ((ExamRecord) -> Unit)? = null,
     onShare: ((ExamRecord) -> Unit)? = null
 ) {
+    val dl = LocalLegacyTones.current
+
     var confirmDelete by remember { mutableStateOf(false) }
 
     Dialog(
@@ -117,7 +121,7 @@ fun ExamDetailsV2(
             modifier = Modifier
                 .fillMaxWidth(0.95f)
                 .fillMaxHeight(0.88f),
-            color = DlColors.Surface,
+            color = dl.Surface,
             shape = RoundedCornerShape(27.dp)
         ) {
             Column(Modifier.fillMaxSize()) {
@@ -131,7 +135,7 @@ fun ExamDetailsV2(
                         text = exam.name,
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold,
-                        color = DlColors.Ink
+                        color = dl.Ink
                     )
                     Spacer(Modifier.height(7.dp))
                     Text(
@@ -139,7 +143,7 @@ fun ExamDetailsV2(
                             .filter { it.isNotBlank() }
                             .joinToString(" · "),
                         fontSize = 12.sp,
-                        color = DlColors.Muted
+                        color = dl.Muted
                     )
 
                     val hasDifficulty = exam.difficulty.isNotBlank() && exam.difficulty != "Belirtilmedi"
@@ -160,16 +164,16 @@ fun ExamDetailsV2(
                             if (hasMood) {
                                 DlBadge(
                                     text = "Mod: ${exam.mood}",
-                                    containerColor = DlColors.Subtle,
-                                    contentColor = DlColors.Ink
+                                    containerColor = dl.Subtle,
+                                    contentColor = dl.Ink
                                 )
                             }
                             if (hasDuration) {
                                 DlBadge(
                                     text = ExamChronometerLogic.formatShortDuration(exam.durationSeconds),
                                     icon = Icons.Rounded.Timer,
-                                    containerColor = DlColors.Subtle,
-                                    contentColor = DlColors.Ink
+                                    containerColor = dl.Subtle,
+                                    contentColor = dl.Ink
                                 )
                             }
                         }
@@ -185,8 +189,8 @@ fun ExamDetailsV2(
                                 Surface(
                                     onClick = { onEdit(exam) },
                                     shape = RoundedCornerShape(12.dp),
-                                    color = DlColors.Subtle,
-                                    border = BorderStroke(1.dp, DlColors.Border),
+                                    color = dl.Subtle,
+                                    border = BorderStroke(1.dp, dl.Border),
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Row(
@@ -198,14 +202,14 @@ fun ExamDetailsV2(
                                             imageVector = Icons.Rounded.Edit,
                                             contentDescription = "Düzenle",
                                             modifier = Modifier.size(15.dp),
-                                            tint = DlColors.Ink
+                                            tint = dl.Ink
                                         )
                                         Spacer(Modifier.width(5.dp))
                                         Text(
                                             text = "Düzenle",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = DlColors.Ink
+                                            color = dl.Ink
                                         )
                                     }
                                 }
@@ -214,8 +218,8 @@ fun ExamDetailsV2(
                                 Surface(
                                     onClick = { onShare(exam) },
                                     shape = RoundedCornerShape(12.dp),
-                                    color = DlColors.Subtle,
-                                    border = BorderStroke(1.dp, DlColors.Border),
+                                    color = dl.Subtle,
+                                    border = BorderStroke(1.dp, dl.Border),
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Row(
@@ -227,14 +231,14 @@ fun ExamDetailsV2(
                                             imageVector = Icons.Rounded.Share,
                                             contentDescription = "Paylaş",
                                             modifier = Modifier.size(15.dp),
-                                            tint = DlColors.Ink
+                                            tint = dl.Ink
                                         )
                                         Spacer(Modifier.width(5.dp))
                                         Text(
                                             text = "Paylaş",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = DlColors.Ink
+                                            color = dl.Ink
                                         )
                                     }
                                 }
@@ -243,8 +247,8 @@ fun ExamDetailsV2(
                                 Surface(
                                     onClick = { confirmDelete = true },
                                     shape = RoundedCornerShape(12.dp),
-                                    color = DlColors.NegativeTint,
-                                    border = BorderStroke(1.dp, DlColors.Negative.copy(alpha = 0.25f)),
+                                    color = dl.NegativeTint,
+                                    border = BorderStroke(1.dp, dl.Negative.copy(alpha = 0.25f)),
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Row(
@@ -256,14 +260,14 @@ fun ExamDetailsV2(
                                             imageVector = Icons.Rounded.DeleteOutline,
                                             contentDescription = "Sil",
                                             modifier = Modifier.size(15.dp),
-                                            tint = DlColors.Negative
+                                            tint = dl.Negative
                                         )
                                         Spacer(Modifier.width(5.dp))
                                         Text(
                                             text = "Sil",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = DlColors.Negative
+                                            color = dl.Negative
                                         )
                                     }
                                 }
@@ -276,24 +280,24 @@ fun ExamDetailsV2(
                     Spacer(Modifier.height(19.dp))
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
-                        color = DlColors.Surface,
+                        color = dl.Surface,
                         shape = RoundedCornerShape(19.dp),
-                        border = BorderStroke(1.dp, DlColors.Border)
+                        border = BorderStroke(1.dp, dl.Border)
                     ) {
                         Column(Modifier.padding(18.dp)) {
-                            Text("TOPLAM NET", color = DlColors.Muted, fontSize = 11.sp)
+                            Text("TOPLAM NET", color = dl.Muted, fontSize = 11.sp)
                             Spacer(Modifier.height(7.dp))
                             Text(
                                 text = LocalData.net(exam.net),
                                 fontSize = 37.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = DlColors.Ink
+                                color = dl.Ink
                             )
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 text = "${exam.correct} doğru   ·   ${exam.wrong} yanlış   ·   ${exam.blank} boş",
                                 fontSize = 12.sp,
-                                color = DlColors.Muted
+                                color = dl.Muted
                             )
                         }
                     }
@@ -303,13 +307,13 @@ fun ExamDetailsV2(
                             text = "Ders analizi",
                             fontSize = 17.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = DlColors.Ink
+                            color = dl.Ink
                         )
                         Spacer(Modifier.height(5.dp))
                         Text(
                             text = "2026 YKS test dağılımına göre doğrulanmış sonuçların.",
                             fontSize = 11.sp,
-                            color = DlColors.Muted
+                            color = dl.Muted
                         )
                         Spacer(Modifier.height(16.dp))
                         SubjectBreakdownSection(
@@ -320,14 +324,14 @@ fun ExamDetailsV2(
                     } else {
                         Text(
                             text = "Ders kırılımı bulunmuyor",
-                            color = DlColors.Ink,
+                            color = dl.Ink,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 16.sp
                         )
                         Spacer(Modifier.height(7.dp))
                         Text(
                             text = "Bu deneme yalnızca toplam doğru, yanlış ve boş olarak kaydedilmiş. Ders sonuçlarını uydurmuyoruz.",
-                            color = DlColors.Muted,
+                            color = dl.Muted,
                             fontSize = 12.sp
                         )
                     }
@@ -337,32 +341,32 @@ fun ExamDetailsV2(
                             text = "Konu detayları",
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = DlColors.Ink
+                            color = dl.Ink
                         )
                         exam.topicIssues.forEach { issue ->
                             Spacer(Modifier.height(7.dp))
                             Text(
                                 text = "• ${issue.topic} · ${issue.count} ${issue.kind.lowercase()} · ${issue.reason}",
                                 fontSize = 12.sp,
-                                color = DlColors.Muted
+                                color = dl.Muted
                             )
                         }
                     }
                     Spacer(Modifier.height(20.dp))
                     Text(
                         text = "Giriş: ${exam.source} · Deneme tarihi: ${LocalData.date(exam.examDate)}",
-                        color = DlColors.Muted,
+                        color = dl.Muted,
                         fontSize = 11.sp
                     )
                 }
-                HorizontalDivider(color = DlColors.Border)
+                HorizontalDivider(color = dl.Border)
                 TextButton(
                     onClick = onDismiss,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = 7.dp)
                 ) {
-                    Text("Kapat", color = DlColors.Ink, fontWeight = FontWeight.SemiBold)
+                    Text("Kapat", color = dl.Ink, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -371,9 +375,9 @@ fun ExamDetailsV2(
     if (confirmDelete && onDelete != null) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            containerColor = DlColors.Surface,
-            titleContentColor = DlColors.Ink,
-            textContentColor = DlColors.Body,
+            containerColor = dl.Surface,
+            titleContentColor = dl.Ink,
+            textContentColor = dl.Body,
             title = {
                 Text("Denemeyi Sil", fontWeight = FontWeight.Bold, fontSize = 18.sp)
             },
@@ -387,12 +391,12 @@ fun ExamDetailsV2(
                         onDelete(exam)
                     }
                 ) {
-                    Text("Sil", color = DlColors.Negative, fontWeight = FontWeight.Bold)
+                    Text("Sil", color = dl.Negative, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { confirmDelete = false }) {
-                    Text("Vazgeç", color = DlColors.Ink)
+                    Text("Vazgeç", color = dl.Ink)
                 }
             }
         )

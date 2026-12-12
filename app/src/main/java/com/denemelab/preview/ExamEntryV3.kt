@@ -240,6 +240,13 @@ fun ExamEntryV3(
     onDismiss: () -> Unit,
     onSave: (ExamEntrySubmission) -> Unit
 ) {
+    val dl = LocalLegacyTones.current
+    val Black = dl.Ink
+    val Muted = dl.Muted
+    val Hairline = dl.Border
+    val Paper = dl.Surface
+    val Soft = dl.Subtle
+
     val context = LocalContext.current
     var selectedMethod by rememberSaveable(editingExam, initialPdfUri, initialPhotoUri) {
         mutableStateOf(if (initialPdfUri != null || initialPhotoUri != null) "Fotoğraf ile Ekle" else "Manuel Ekle")
@@ -878,12 +885,12 @@ fun ExamEntryV3(
                         if (reportError != null) {
                             Text(
                                 text = "Okuma hatası: $reportError",
-                                color = DlColors.Negative,
+                                color = dl.Negative,
                                 fontSize = 12.sp
                             )
                         }
                         reportResult?.let { report ->
-                            if (fourGroupTyt && examType == "TYT") Text("Karne dört ana test toplamı içeriyor. Alt dersler uydurulmadan ana test olarak kaydedilir.", fontSize = 12.sp, color = DlColors.Warning)
+                            if (fourGroupTyt && examType == "TYT") Text("Karne dört ana test toplamı içeriyor. Alt dersler uydurulmadan ana test olarak kaydedilir.", fontSize = 12.sp, color = dl.Warning)
                             val expectedCount = templates.size
                             Text(
                                 text = "${ report.counts.keys.count { key -> templates.any { it.key == key } } }/$expectedCount ders OCR ile algılandı" +
@@ -898,11 +905,11 @@ fun ExamEntryV3(
                                 " · Konusu bilinen yanlış: "+taggedWrong+"/"+wrong+
                                 " · Boş: "+taggedBlank+"/"+blanks,
                                 color = if(unverifiedCount==0 && taggedWrong==wrong && taggedBlank==blanks)
-                                    DlColors.Positive else DlColors.Warning,
+                                    dl.Positive else dl.Warning,
                                 fontSize=12.sp,fontWeight=FontWeight.SemiBold)
                             if(taggedWrong<wrong || taggedBlank<blanks) {
                                 Text("Eksik konu etiketleri analizde bilinmiyor olarak tutulur; doğrulayarak tamamlayabilirsin.",
-                                    color=DlColors.Warning,fontSize=11.sp)
+                                    color=dl.Warning,fontSize=11.sp)
                             }
                             report.warnings.forEach {
                                 Text(it, color = Muted, fontSize = 11.sp)
@@ -917,7 +924,7 @@ fun ExamEntryV3(
                             if (droppedOutcomeLessons.isNotEmpty()) {
                                 Text(
                                     text = "${droppedOutcomeLessons.size} derste sürgü değiştirildiği için yalnızca o dersin konu doğruları güncellendi; diğer derslerin kazanımları korundu.",
-                                    color = DlColors.Warning,
+                                    color = dl.Warning,
                                     fontSize = 11.sp
                                 )
                             }
@@ -1011,7 +1018,7 @@ fun ExamEntryV3(
                                                     ) {
                                                         Text(
                                                             text = "Bu ders OCR ile okunamadı; rakamları kontrol edip doğrula.",
-                                                            color = DlColors.Negative,
+                                                            color = dl.Negative,
                                                             fontSize = 10.sp
                                                         )
                                                         TextButton(onClick = {
@@ -1119,7 +1126,7 @@ fun ExamEntryV3(
                         }
                     }
                     if (issueError != null) {
-                        Text(issueError, color = DlColors.Negative, fontSize = 11.sp)
+                        Text(issueError, color = dl.Negative, fontSize = 11.sp)
                     }
 
                     Spacer(Modifier.height(22.dp))
@@ -1210,7 +1217,7 @@ fun ExamEntryV3(
                             )
                             Text(
                                 text = statusSubtitle,
-                                color = if (saveEnabled) Muted else DlColors.Body,
+                                color = if (saveEnabled) Muted else dl.Body,
                                 fontSize = 11.sp
                             )
                         }
@@ -1286,7 +1293,7 @@ fun ExamEntryV3(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 16.dp),
-                            color = if (saveEnabled) Paper else Muted,
+                            color = if (saveEnabled) dl.OnInk else Muted,
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center,
                             fontSize = 14.sp
@@ -1330,7 +1337,7 @@ fun ExamEntryV3(
             onDismissRequest = { showDiscardConfirm = false },
             containerColor = Paper,
             titleContentColor = Black,
-            textContentColor = DlColors.Body,
+            textContentColor = dl.Body,
             title = {
                 Text("Değişikliklerden Çıkılsın mı?", fontWeight = FontWeight.Bold, fontSize = 18.sp)
             },
@@ -1344,7 +1351,7 @@ fun ExamEntryV3(
                         onDismiss()
                     }
                 ) {
-                    Text("Çık", color = DlColors.Negative, fontWeight = FontWeight.Bold)
+                    Text("Çık", color = dl.Negative, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -1363,6 +1370,12 @@ private fun EntryChip(
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
+    val dl = LocalLegacyTones.current
+    val Black = dl.Ink
+    val Muted = dl.Muted
+    val Paper = dl.Surface
+    val Soft = dl.Subtle
+
     Surface(
         onClick = onClick,
         enabled = enabled,
@@ -1373,7 +1386,7 @@ private fun EntryChip(
             text = label,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             color = when {
-                selected -> Paper
+                selected -> dl.OnInk
                 !enabled -> Muted
                 else -> Black
             },
@@ -1391,6 +1404,11 @@ private fun ScoreSliderRow(
     wrong: Int,
     onChange: (Int, Int) -> Unit
 ) {
+    val dl = LocalLegacyTones.current
+    val Black = dl.Ink
+    val Muted = dl.Muted
+    val Hairline = dl.Border
+
     val allowed = questions.coerceAtLeast(1)
     val c = min(correct, questions.coerceAtLeast(0))
     val w = min(wrong, (questions - c).coerceAtLeast(0))
@@ -1502,6 +1520,12 @@ private fun SmallStepButton(
     contentDesc: String,
     onClick: () -> Unit
 ) {
+    val dl = LocalLegacyTones.current
+    val Black = dl.Ink
+    val Muted = dl.Muted
+    val Hairline = dl.Border
+    val Soft = dl.Subtle
+
     Surface(
         onClick = onClick,
         enabled = enabled,
@@ -1535,6 +1559,13 @@ private fun PhotoImportPanel(
     onPickPdf: () -> Unit,
     onRescan: () -> Unit
 ) {
+    val dl = LocalLegacyTones.current
+    val Black = dl.Ink
+    val Muted = dl.Muted
+    val Hairline = dl.Border
+    val Paper = dl.Surface
+    val Soft = dl.Subtle
+
     var showFullPhoto by remember(documentUri) { mutableStateOf(false) }
     var showCrop by remember(documentUri) { mutableStateOf(false) }
     if(showCrop && documentUri!=null && !isPdf) ReportCropDialog(documentUri,crop,onDismiss={showCrop=false},onApply={ next -> showCrop=false; onCrop(next) })
@@ -1568,7 +1599,7 @@ private fun PhotoImportPanel(
                                     val x = (size.width-w)/2; val y = (size.height-h)/2
                                     for (row in evidence.sourceRows) {
                                         val uncertain = row.lessonKey !in evidence.counts || row.lessonKey in evidence.conflictingSubjectKeys
-                                        val color = if (uncertain) DlColors.Warning else DlColors.Positive
+                                        val color = if (uncertain) dl.Warning else dl.Positive
                                         val rect = Size((row.right-row.left)*w,(row.bottom-row.top)*h)
                                         if (rect.width > 0 && rect.height > 0) {
                                             drawRect(color.copy(alpha=.13f), Offset(x+row.left*w,y+row.top*h),rect)
@@ -1761,6 +1792,11 @@ private fun PhotoImportPanel(
 
 @Composable
 private fun ReportCropDialog(uri:Uri, current:ReportCrop?, onDismiss:()->Unit, onApply:(ReportCrop?)->Unit) {
+    val dl = LocalLegacyTones.current
+    val Black = dl.Ink
+    val Muted = dl.Muted
+    val Paper = dl.Surface
+
     var l by remember { mutableFloatStateOf(current?.left?:0f) }
     var t by remember { mutableFloatStateOf(current?.top?:0f) }
     var r by remember { mutableFloatStateOf(current?.right?:1f) }
@@ -1788,7 +1824,7 @@ private fun ReportCropDialog(uri:Uri, current:ReportCrop?, onDismiss:()->Unit, o
                             drawRect(shade,Offset(x,y2),Size(w,(y+h-y2).coerceAtLeast(0f)))
                             drawRect(shade,Offset(x,y1),Size((x1-x).coerceAtLeast(0f),y2-y1))
                             drawRect(shade,Offset(x2,y1),Size((x+w-x2).coerceAtLeast(0f),y2-y1))
-                            drawRect(DlColors.Positive,Offset(x1,y1),Size(x2-x1,y2-y1),style=Stroke(2.dp.toPx()))
+                            drawRect(dl.Positive,Offset(x1,y1),Size(x2-x1,y2-y1),style=Stroke(2.dp.toPx()))
                         }
                     }
                     Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) {
