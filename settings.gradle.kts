@@ -11,7 +11,7 @@ pluginManagement {
     gradlePluginPortal()
   }
 }
-plugins { id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0" }
+// CI provisions JDK 21 explicitly; no toolchain auto-download plugin is required.
 dependencyResolutionManagement {
   repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
   repositories {

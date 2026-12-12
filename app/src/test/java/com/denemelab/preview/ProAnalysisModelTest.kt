@@ -44,4 +44,15 @@ class ProAnalysisModelTest {
         val b=exam(2,8,2,10,"Branş")
         assertTrue(runCatching{ProAnalysisModel.compare(a,b)}.isFailure)
     }
+
+    @Test fun mixedTytGranularityComparesFourDomains() {
+        fun record(id:Long,templates:List<SubjectTemplate>):ExamRecord {
+            val parts=templates.map { SubjectScore(it.key,it.title,it.questions,it.questions,0) }
+            return exam(id,120,0,0).copy(parts=parts)
+        }
+        val rows=ProAnalysisModel.compare(record(1,ExamStructure.tyt),record(2,ExamStructure.tytDetailed))
+        assertEquals(9,rows.size)
+        assertEquals(40.0,rows.first{it.label=="Temel Matematik"}.b!!,.0001)
+        assertTrue(rows.drop(5).all{it.a!=null&&it.b!=null&&it.delta==0.0})
+    }
 }

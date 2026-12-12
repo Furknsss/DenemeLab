@@ -32,7 +32,24 @@ object ProAnalysisModel {
         if(!branch) {
             fun validParts(e:ExamRecord)=if(ExamStructure.valid(e.parts,e.examType,e.track) &&
                 ExamStructure.correct(e.parts)==e.correct && ExamStructure.wrong(e.parts)==e.wrong && ExamStructure.blank(e.parts)==e.blank) e.parts else emptyList()
-            val x=validParts(a).associateBy { it.key }; val y=validParts(b).associateBy { it.key }
+            val ap=validParts(a); val bp=validParts(b)
+            // Four-domain and granular TYT records compare at a shared granularity.
+            fun grouped(parts:List<SubjectScore>):List<SubjectScore> {
+                if(parts.isEmpty() || parts.size==4)return parts
+                return ExamStructure.tyt.mapNotNull { template ->
+                    val matching=parts.filter { part -> when(template.key) {
+                        "tyt_turkce" -> part.key=="tyt_turkce"
+                        "tyt_sosyal" -> part.key in listOf("tyt_tarih","tyt_cografya","tyt_felsefe","tyt_din")
+                        "tyt_matematik" -> part.key in listOf("tyt_mat","tyt_geo")
+                        "tyt_fen" -> part.key in listOf("tyt_fizik","tyt_kimya","tyt_biyoloji")
+                        else -> false
+                    } }
+                    if(matching.sumOf{it.questions}!=template.questions)null else SubjectScore(template.key,template.title,template.questions,matching.sumOf{it.correct},matching.sumOf{it.wrong})
+                }
+            }
+            val useGroups=a.examType=="TYT" && (ap.size==4 || bp.size==4)
+            val x=(if(useGroups)grouped(ap) else ap).associateBy { it.key }
+            val y=(if(useGroups)grouped(bp) else bp).associateBy { it.key }
             for(k in x.keys+y.keys) rows.add(Comparison((y[k]?:x[k])!!.title,x[k]?.net,y[k]?.net))
         }
         return rows

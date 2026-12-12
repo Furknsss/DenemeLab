@@ -88,13 +88,13 @@ fun ProAnalysisScreen(exams:List<ExamRecord>,category:String,onCategory:(String)
     var page by rememberSaveable{mutableIntStateOf(0)}
     val selected=scopes.firstOrNull{it.examType+"|"+it.detail==scopeKey}?:scopes.firstOrNull{s->all.any(s::contains)}?:scopes.firstOrNull()
     val context=LocalContext.current
-    val data by produceState<ProData?>(null,all,selected,window,evidenceRefresh) {
+    val data by key(all,selected,window,evidenceRefresh) { produceState<ProData?>(null) {
         value=null
         val scope=selected ?: return@produceState
         val history=withContext(Dispatchers.IO) { ProAnalysisModel.validHistory(all,scope).takeLast(window).map { QuestionEvidenceAnalytics.enrich(context,it) } }
         value=withContext(Dispatchers.Default) { ProData(history,NetLossIntelligence.analyze(history,scope,window),
             PerformanceAnalytics.analyze(history,scope),TopicAnalyticsV3.analyze(history,scope)) }
-    }
+    } }
     MaterialTheme(colorScheme=p.scheme()) {
         BoxWithConstraints(Modifier.fillMaxSize().background(p.background).testTag("pro_analysis")) {
             val wide=maxWidth>=780.dp
@@ -157,7 +157,7 @@ fun ProAnalysisScreen(exams:List<ExamRecord>,category:String,onCategory:(String)
                             item { ProPanel(p){ProHeading("Hata nedenleri","Son 5 deneme · yalnızca kaydedilmiş nedenler",p);if(d.topics.reasons.isEmpty())Text("Hata nedeni kaydı yok.",color=p.muted);val total=d.topics.reasons.sumOf{it.count};d.topics.reasons.forEach{ProBar(it.reason,it.count.toDouble()/total.coerceAtLeast(1),it.count.toString()+" soru",p,p.amber,reduceMotion)}} }
                         }
                         2 -> {
-                            item { ProPanel(p){ProHeading("İki deneme karşılaştır","Aynı sınav türü ve alan · branşta normalize oran",p);ComparePanel(history,p,onExam)} }
+                            item { ProPanel(p){ProHeading("İki deneme karşılaştır","Aynı tür ve alan · branşta normalize oran · farklı TYT dökümleri ortak 4 grupta",p);ComparePanel(history,p,onExam)} }
                             item { ProPanel(p){ProHeading("Yayınevi karşılaştırması","Gözlenen ortalama / örneklem · zorluk sıralaması değildir",p);BucketRows(ProAnalysisModel.buckets(history){it.publisher},p,unit)} }
                         }
                         else -> {
@@ -275,7 +275,7 @@ fun ProAnalysisScreen(exams:List<ExamRecord>,category:String,onCategory:(String)
         Column(Modifier.weight(1f)){Text(topic.topic,color=p.ink,fontWeight=FontWeight.SemiBold,fontSize=15.sp);Text(topic.lesson+" · "+if(topic.strong)topic.observedQuestions.toString()+" doğrulanmış soru" else topic.affectedExams.toString()+" deneme · "+topic.wrong+" Y / "+topic.blank+" B",color=p.muted,fontSize=11.sp)}
         Text(if(topic.strong)topic.observedCorrect.toString()+" D" else fmt(topic.loss)+" net",color=if(topic.strong)p.gain else p.loss,fontWeight=FontWeight.SemiBold,fontSize=15.sp)
     }
-    if(expanded)topic.evidence.asReversed().forEach{ev->val e=history.firstOrNull{it.id==ev.examId};Row(Modifier.fillMaxWidth().clickable(enabled=e!=null){e?.let(onExam)}.background(p.raised,RoundedCornerShape(10.dp)).padding(10.dp)){Text(ev.examName,Modifier.weight(1f),color=p.ink,fontSize=12.sp);Text(ev.wrong.toString()+" Y / "+ev.blank+" B",color=p.muted,fontSize=12.sp)}}
+    if(expanded)topic.evidence.asReversed().forEach{ev->val e=history.firstOrNull{it.id==ev.examId};Row(Modifier.fillMaxWidth().clickable(enabled=e!=null){e?.let(onExam)}.background(p.raised,RoundedCornerShape(10.dp)).padding(10.dp)){Column(Modifier.weight(1f)){Text(ev.examName,color=p.ink,fontSize=12.sp);Text(listOf(ev.publisher,LocalData.date(ev.date)).filter{it.isNotBlank()}.joinToString(" · "),color=p.muted,fontSize=10.sp)};Text((ev.correct?.let{it.toString()+" D / "}?:"")+ev.wrong+" Y / "+ev.blank+" B",color=p.muted,fontSize=12.sp)}}
 }
 @Composable private fun HeatMap(report:NetLossReport,history:List<ExamRecord>,p:ProPalette,onExam:(ExamRecord)->Unit){
     val topics=report.topics.filter{it.loss>0||it.strong}.take(20)
@@ -414,7 +414,7 @@ fun ProArchiveScreen(exams:List<ExamRecord>,category:String,onCategory:(String)-
                     }
                 }
                 if(filtered.isEmpty()) item(span={GridItemSpan(maxLineSpan)}){ProPanel(p){Text("Bu filtrede kayıt yok.",color=p.ink);TextButton(onClick=onAdd){Text("Deneme ekle")}}}
-                items(filtered,key={it.id}){e->
+                items(filtered.distinctBy{it.id},key={it.id}){e->
                     Surface(onClick={onExam(e)},shape=RoundedCornerShape(18.dp),color=p.panel,contentColor=p.ink,border=androidx.compose.foundation.BorderStroke(1.dp,p.line),modifier=Modifier.fillMaxWidth()){
                         Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.Top){
