@@ -37,7 +37,8 @@ data class ReportResult(
     val outcomes: List<TopicOutcome> = emptyList(),
     val detectedExamType: String = "TYT",
     val detectedTrack: String = "",
-    val detectedPublisher: String = ""
+    val detectedPublisher: String = "",
+    val conflictingSubjectKeys: Set<String> = emptySet()
 ) {
     val foundCount: Int get() = counts.size
 }
@@ -174,7 +175,7 @@ object ExamReportScanner {
             return original.copy(warnings=(original.warnings+"OCR geçişlerinde sınav türü uyuşmuyor. Kontrol et.").distinct())
         }
         val counts = linkedMapOf<String,Pair<Int,Int>>()
-        val conflicts = mutableListOf<String>()
+        val conflicts = (original.conflictingSubjectKeys + alternative.conflictingSubjectKeys).toMutableSet()
         val groupKeys = setOf("tyt_sosyal","tyt_matematik","tyt_fen")
         val mixed = original.detectedExamType == "TYT" &&
             original.counts.keys.any { it in groupKeys } != alternative.counts.keys.any { it in groupKeys }
@@ -182,6 +183,7 @@ object ExamReportScanner {
             it.copy(warnings=(it.warnings+"OCR geçişlerinde ders ayrıntı düzeyi farklı; ayrı tablolar birleştirilmedi.").distinct())
         }
         for (key in original.counts.keys + alternative.counts.keys) {
+            if (key in conflicts) continue
             val a=original.counts[key];val b=alternative.counts[key]
             if(a!=null && b!=null && a!=b) conflicts.add(key)
             else (a?:b)?.let { counts[key]=it }
@@ -209,7 +211,8 @@ object ExamReportScanner {
         }
         return original.copy(counts=counts,topics=issues,outcomes=valid,warnings=(original.warnings+alternative.warnings+warnings).distinct(),
             title=original.title.ifBlank { alternative.title },detectedTrack=original.detectedTrack.ifBlank { alternative.detectedTrack },
-            detectedPublisher=original.detectedPublisher.ifBlank { alternative.detectedPublisher })
+            detectedPublisher=original.detectedPublisher.ifBlank { alternative.detectedPublisher },
+            conflictingSubjectKeys=conflicts.toSet())
     }
 
     private suspend fun parseEnhanced(recognizer: TextRecognizer, bitmap: Bitmap, original: ReportResult): ReportResult {
@@ -217,6 +220,10 @@ object ExamReportScanner {
         return try {
             val text=processImage(recognizer,InputImage.fromBitmap(improved,0))
             reconcilePasses(original,ReportTableParser.parse(text.text,extractWords(text,0f),improved.width))
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            original.copy(warnings = (original.warnings + "İkinci OCR geçişi tamamlanamadı; ilk okuma korundu.").distinct())
         } finally { improved.recycle() }
     }
 
@@ -291,11 +298,11 @@ object ExamReportScanner {
                                         ScannedWord(
                                             value = w.value,
                                             centerX = w.centerX * widthScale,
-                                            centerY = w.centerY + yOffset
+                                            centerY = w.centerY * widthScale + yOffset
                                         )
                                     )
                                 }
-                                yOffset += targetH + 120f
+                                yOffset += targetH * widthScale + 120f
                             } finally {
                                 if (!bitmap.isRecycled) bitmap.recycle()
                             }
@@ -522,7 +529,8 @@ object ReportTableParser {
         val detectedPublisher = detectPublisher(fullNormalized)
         val (detectedExamType, detectedTrack, activeAliases) = selectSchema(fullNormalized, left)
 
-        val counts = parseSubjectCounts(left, activeAliases, detectedExamType)
+        val conflicts = mutableSetOf<String>()
+        val counts = parseSubjectCounts(left, activeAliases, detectedExamType, conflicts)
 
         val title = extractTitle(raw, allLinesForMeta, detectedExamType, detectedPublisher)
 
@@ -534,6 +542,7 @@ object ReportTableParser {
             warnings.add("Belgeden yazı okunamadı.")
         }
 
+        if (conflicts.isNotEmpty()) warnings.add("Çelişen ders satırları: " + conflicts.joinToString() + ". Elle doğrula.")
         val topicIssues = mutableListOf<ExamTopicIssue>()
         val outcomeCandidates = mutableListOf<TopicOutcome>()
         var current = ""
@@ -618,8 +627,11 @@ object ReportTableParser {
             var usedWrong = 0
             var usedBlank = 0
             val seen = mutableSetOf<String>()
+            val contradictory = candidates.groupBy { TopicAnalyticsV3.identity(key, it.topic) }
+                .filterValues { rows -> rows.map { Triple(it.correct, it.wrong, it.blank) }.distinct().size > 1 }.keys
             for (candidate in candidates) {
                 val normalized = TopicAnalyticsV3.identity(key, candidate.topic)
+                if (normalized in contradictory) continue
                 if (!seen.add(normalized)) continue
                 if (usedCorrect + candidate.correct > totals.first ||
                     usedWrong + candidate.wrong > totals.second ||
@@ -637,14 +649,20 @@ object ReportTableParser {
 
         return ReportResult(
             counts = counts,
-            topics = validTopics,
+            topics = acceptedOutcomes.flatMap { outcome ->
+                buildList {
+                    if (outcome.wrong > 0) add(ExamTopicIssue(outcome.lessonKey, outcome.lessonName, outcome.topic, "Yanlış", outcome.wrong, provenance = "Belge OCR"))
+                    if (outcome.blank > 0) add(ExamTopicIssue(outcome.lessonKey, outcome.lessonName, outcome.topic, "Boş", outcome.blank, provenance = "Belge OCR"))
+                }
+            },
             title = title,
             warnings = warnings,
             rawText = raw,
             outcomes = acceptedOutcomes,
             detectedExamType = detectedExamType,
             detectedTrack = detectedTrack,
-            detectedPublisher = detectedPublisher
+            detectedPublisher = detectedPublisher,
+            conflictingSubjectKeys = conflicts.toSet()
         )
     }
 
@@ -778,7 +796,8 @@ object ReportTableParser {
     private fun parseSubjectCounts(
         lines: List<String>,
         aliases: List<Alias>,
-        examType: String
+        examType: String,
+        conflicts: MutableSet<String> = mutableSetOf()
     ): LinkedHashMap<String, Pair<Int, Int>> {
         val isFourGroupTyt = examType == "TYT" && aliases.any { it.key == "tyt_sosyal" }
         val counts = linkedMapOf<String, Pair<Int, Int>>()
@@ -795,7 +814,7 @@ object ReportTableParser {
                 ) continue
             }
             for (alias in aliases) {
-                if (counts.containsKey(alias.key)) continue
+                if (alias.key in conflicts) continue
                 val starts = alias.names.firstOrNull {
                     normalized == it || normalized.startsWith("$it ")
                 } ?: continue
@@ -805,7 +824,13 @@ object ReportTableParser {
                 val c = m.groupValues[2].toIntOrNull() ?: continue
                 val w = m.groupValues[3].toIntOrNull() ?: continue
                 if (n == alias.questions && c >= 0 && w >= 0 && c + w <= n) {
-                    counts[alias.key] = c to w
+                    val previous = counts[alias.key]
+                    if (previous != null && previous != (c to w)) {
+                        counts.remove(alias.key)
+                        conflicts.add(alias.key)
+                    } else {
+                        counts[alias.key] = c to w
+                    }
                     break
                 }
             }

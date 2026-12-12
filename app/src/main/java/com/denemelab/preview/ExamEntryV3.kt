@@ -310,8 +310,7 @@ fun ExamEntryV3(
         reportError = null
         reviewedReport = false
         verifiedKeys.clear()
-        issueItems.clear()
-        successItems.clear()
+        // Keep the existing draft until a new OCR result is available.
         isPdfDocument = isPdf
         resultsImage = uri
         scanNonce += 1
@@ -368,6 +367,9 @@ fun ExamEntryV3(
         val uri = resultsImage ?: return@LaunchedEffect
         if (selectedMethod != "Fotoğraf ile Ekle") return@LaunchedEffect
         readingReport = true
+        reviewedReport = false
+        verifiedKeys.clear()
+        reportResult = null
         reportError = null
         try {
             val parsed = if (isPdfDocument) {
@@ -376,6 +378,10 @@ fun ExamEntryV3(
                 ExamReportScanner.recognize(context, uri)
             }
             reportResult = parsed
+            if (parsed.foundCount == 0) {
+                reportError = "Güvenilir ders satırı bulunamadı. Daha net fotoğraf seç veya mevcut değerleri tek tek doğrula."
+                return@LaunchedEffect
+            }
             val detectedType = parsed.detectedExamType.ifBlank { "TYT" }
             examType = detectedType
             examCategory = "Genel"
@@ -402,6 +408,8 @@ fun ExamEntryV3(
             if (publisherName.isBlank() && parsed.detectedPublisher.isNotBlank()) {
                 publisherName = parsed.detectedPublisher
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             reportResult = null
             reportError = e.localizedMessage ?: "Belge okunamadı."
@@ -417,7 +425,8 @@ fun ExamEntryV3(
         SubjectScore(item.key, item.title, item.questions, c, w)
     }
     val generalOk = ExamStructure.valid(parts, examType, if (examType == "AYT") track else "") &&
-        parts.any { it.correct + it.wrong > 0 }
+        (parts.any { it.correct + it.wrong > 0 } ||
+            (selectedMethod == "Fotoğraf ile Ekle" && templates.all { verifiedKeys[it.key] == true }))
     val selectedCount = branchCount.toIntOrNull() ?: 0
     val branchOk = branchSubject.isNotBlank() && selectedCount in 1..120 &&
         branchCorrect + branchWrong in 1..selectedCount
@@ -450,11 +459,15 @@ fun ExamEntryV3(
     }
 
     val unverifiedCount = templates.count { verifiedKeys[it.key] != true }
+    // An approval is valid only for the exact reviewed scores, schema and topics.
+    LaunchedEffect(examType, track, fourGroupTyt, numbers.toMap(), issueItems.toList(), successItems.toList()) {
+        reviewedReport = false
+    }
     val photoReady = reportResult != null && !readingReport && reviewedReport &&
         examCategory == "Genel" && unverifiedCount == 0
     val scoresValid = if (examCategory == "Genel") generalOk else branchOk
     val saveEnabled = examName.isNotBlank() &&
-        publisherName.isNotBlank() && !isSaving && issueError == null &&
+        publisherName.isNotBlank() && !isSaving && !readingReport && issueError == null &&
         scoresValid &&
         (selectedMethod == "Manuel Ekle" || photoReady)
 
@@ -543,8 +556,8 @@ fun ExamEntryV3(
                     listOf("Manuel Ekle", "Fotoğraf ile Ekle").forEach { method ->
                         Surface(
                             onClick = {
-                                selectedMethod = method
-                                if (method == "Fotoğraf ile Ekle") {
+                                if (!readingReport) selectedMethod = method
+                                if (!readingReport && method == "Fotoğraf ile Ekle") {
                                     examCategory = "Genel"
                                 }
                             },
@@ -763,20 +776,24 @@ fun ExamEntryV3(
                         PhotoImportPanel(
                             documentUri = resultsImage,
                             isPdf = isPdfDocument,
-                            onPickGallery = { reportPicker.launch("image/*") },
+                            onPickGallery = { if (!readingReport) reportPicker.launch("image/*") },
                             onTakeCamera = {
-                                runCatching {
+                                if (!readingReport) runCatching {
                                     val (uri, file) = AppImageStorage.createCameraCaptureUri(context, "ocr")
                                     pendingCameraUri = uri
                                     pendingCameraFile = file
                                     cameraLauncher.launch(uri)
                                 }.onFailure { err ->
+                                    runCatching { pendingCameraFile?.delete() }
+                                    pendingCameraFile = null
+                                    pendingCameraUri = null
                                     reportError = err.localizedMessage ?: "Kamera başlatılamadı."
                                 }
                             },
-                            onPickPdf = { pdfReportPicker.launch("application/pdf") },
+                            onPickPdf = { if (!readingReport) pdfReportPicker.launch("application/pdf") },
                             onRescan = {
-                                if (resultsImage != null) {
+                                if (resultsImage != null && !readingReport) {
+                                    reviewedReport = false
                                     scanNonce += 1
                                 }
                             }
@@ -804,7 +821,7 @@ fun ExamEntryV3(
                             if (fourGroupTyt && examType == "TYT") Text("Karne dört ana test toplamı içeriyor. Alt dersler uydurulmadan ana test olarak kaydedilir.", fontSize = 12.sp, color = DlColors.Warning)
                             val expectedCount = templates.size
                             Text(
-                                text = "${ verifiedKeys.count { it.value && it.key in templates.map(SubjectTemplate::key) } }/$expectedCount ders algılandı" +
+                                text = "${ report.counts.keys.count { key -> templates.any { it.key == key } } }/$expectedCount ders OCR ile algılandı" +
                                     if (report.detectedPublisher.isNotBlank()) " · ${report.detectedPublisher}" else "",
                                 color = Black,
                                 fontWeight = FontWeight.SemiBold,
@@ -812,7 +829,7 @@ fun ExamEntryV3(
                             )
                             val taggedWrong = issueItems.filter { it.kind == "Yanlış" }.sumOf { it.count }
                             val taggedBlank = issueItems.filter { it.kind == "Boş" }.sumOf { it.count }
-                            Text("Okunan ders: "+(expectedCount-unverifiedCount)+"/"+expectedCount+
+                            Text("Doğrulanan ders: "+(expectedCount-unverifiedCount)+"/"+expectedCount+
                                 " · Konusu bilinen yanlış: "+taggedWrong+"/"+wrong+
                                 " · Boş: "+taggedBlank+"/"+blanks,
                                 color = if(unverifiedCount==0 && taggedWrong==wrong && taggedBlank==blanks)
