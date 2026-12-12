@@ -1,0 +1,283 @@
+package com.denemelab.preview
+
+import android.content.Context
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.math.roundToInt
+
+enum class ProAppearance(val label:String) { LIGHT("Beyaz"), BLACK("Siyah"), GRAPHITE("Grafit") }
+data class ProPalette(val background:Color,val panel:Color,val raised:Color,val line:Color,
+    val ink:Color,val muted:Color,val gain:Color,val loss:Color,val amber:Color,val dark:Boolean) {
+    companion object {
+        fun of(mode:ProAppearance)=when(mode) {
+            ProAppearance.LIGHT->ProPalette(Color(0xFFF5F5F5),Color.White,Color(0xFFF1F1F1),Color(0xFFE1E1E1),Color(0xFF151515),Color(0xFF626262),Color(0xFF167447),Color(0xFFB92442),Color(0xFF895300),false)
+            ProAppearance.BLACK->ProPalette(Color.Black,Color(0xFF101012),Color(0xFF19191C),Color(0xFF29292D),Color(0xFFF5F5F6),Color(0xFFB0B0B7),Color(0xFF65DDA2),Color(0xFFFF8A9E),Color(0xFFFFCB72),true)
+            ProAppearance.GRAPHITE->ProPalette(Color(0xFF151619),Color(0xFF202125),Color(0xFF2B2D32),Color(0xFF393B40),Color(0xFFF3F4F5),Color(0xFFB5B7BE),Color(0xFF65DDA2),Color(0xFFFF8A9E),Color(0xFFFFCB72),true)
+        }
+    }
+    fun scheme()=if(dark) darkColorScheme(primary=ink,onPrimary=background,surface=panel,onSurface=ink,
+        background=background,onBackground=ink,surfaceVariant=raised,onSurfaceVariant=muted,outline=line,secondaryContainer=raised,onSecondaryContainer=ink)
+        else lightColorScheme(primary=ink,onPrimary=Color.White,surface=panel,onSurface=ink,background=background,onBackground=ink,
+            surfaceVariant=raised,onSurfaceVariant=muted,outline=line,secondaryContainer=raised,onSecondaryContainer=ink)
+}
+object ProPreferences {
+    fun load(context:Context):ProAppearance=runCatching { ProAppearance.valueOf(context.getSharedPreferences("denemelab_appearance",Context.MODE_PRIVATE).getString("mode","BLACK") ?: "BLACK") }.getOrDefault(ProAppearance.BLACK)
+    fun save(context:Context,mode:ProAppearance) { context.getSharedPreferences("denemelab_appearance",Context.MODE_PRIVATE).edit().putString("mode",mode.name).apply() }
+}
+private data class ProData(val history:List<ExamRecord>,val report:NetLossReport,val profile:PerformanceProfile,val topics:TopicAnalysisV3)
+private fun fmt(value:Double?)=value?.let{LocalData.net(it)}?:"—"
+private fun signed(value:Double?)=value?.let{(if(it>0)"+" else "")+fmt(it)}?:"—"
+
+@Composable
+fun ProAnalysisScreen(exams:List<ExamRecord>,category:String,onCategory:(String)->Unit,
+    appearance:ProAppearance,onAppearance:(ProAppearance)->Unit,reduceMotion:Boolean,onAdd:()->Unit,
+    onExam:(ExamRecord)->Unit,evidenceRefresh:Boolean=false) {
+    val p=ProPalette.of(appearance)
+    val all=exams.toList()
+    val scopes=remember(all,category){AnalysisEngine.scopes(all,category)}
+    var scopeKey by rememberSaveable(category){mutableStateOf("")}
+    var window by rememberSaveable{mutableIntStateOf(10)}
+    var page by rememberSaveable{mutableIntStateOf(0)}
+    val selected=scopes.firstOrNull{it.examType+"|"+it.detail==scopeKey}?:scopes.firstOrNull{s->all.any(s::contains)}?:scopes.firstOrNull()
+    val context=LocalContext.current
+    val data by produceState<ProData?>(null,all,selected,window,evidenceRefresh) {
+        value=null
+        val scope=selected ?: return@produceState
+        val history=withContext(Dispatchers.IO) { ProAnalysisModel.validHistory(all,scope).takeLast(window).map { QuestionEvidenceAnalytics.enrich(context,it) } }
+        value=withContext(Dispatchers.Default) { ProData(history,NetLossIntelligence.analyze(history,scope,window),
+            PerformanceAnalytics.analyze(history,scope),TopicAnalyticsV3.analyze(history,scope)) }
+    }
+    MaterialTheme(colorScheme=p.scheme()) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(p.background).testTag("pro_analysis")) {
+            val wide=maxWidth>=780.dp
+            val pad=if(wide)24.dp else 16.dp
+            LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(start=pad,end=pad,top=12.dp,bottom=if(wide)36.dp else 112.dp),
+                verticalArrangement=Arrangement.spacedBy(16.dp)) {
+                item {
+                    Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("DENEMELAB / X PRO",fontSize=10.sp,letterSpacing=2.sp,color=p.muted,fontWeight=FontWeight.SemiBold)
+                                Text("Performans merkezi",fontSize=if(wide)36.sp else 29.sp,lineHeight=38.sp,color=p.ink,fontWeight=FontWeight.Bold)
+                                Text("Veri · Kanıt · Gelişim",color=p.muted,fontSize=13.sp)
+                            }
+                            var menu by remember { mutableStateOf(false) }
+                            Box {
+                                OutlinedButton(onClick={menu=true},modifier=Modifier.testTag("pro_theme")) { Text(appearance.label) }
+                                DropdownMenu(expanded=menu,onDismissRequest={menu=false},containerColor=p.panel) {
+                                    ProAppearance.entries.forEach{ mode->DropdownMenuItem(text={Text(mode.label,color=p.ink)},onClick={onAppearance(mode);menu=false}) }
+                                }
+                            }
+                        }
+                        ProTabs(listOf("Genel","Branş"),if(category=="Genel")0 else 1,p,{onCategory(if(it==0)"Genel" else "Branş");scopeKey=""})
+                        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            scopes.forEach{s->ProChip(if(s.category=="Branş")s.examType+" · "+s.detail else s.label,selected==s,p){scopeKey=s.examType+"|"+s.detail}}
+                        }
+                        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            listOf(3,5,10,30,Int.MAX_VALUE).forEach { n->ProChip(if(n==Int.MAX_VALUE)"Tümü" else "Son "+n,n==window,p){window=n} }
+                        }
+                        ProTabs(listOf("Genel bakış","Konular","Karşılaştır","Laboratuvar"),page,p,{page=it},scroll=true)
+                    }
+                }
+                val d=data
+                if(d==null) item { ProPanel(p){ if(selected==null){Text("Henüz deneme yok",color=p.ink);Button(onClick=onAdd){Text("Deneme ekle")}} else Row(verticalAlignment=Alignment.CenterVertically){CircularProgressIndicator(Modifier.size(20.dp),strokeWidth=2.dp);Spacer(Modifier.width(12.dp));Text("Kayıtlar inceleniyor",color=p.muted)} } }
+                else if(d.history.isEmpty()) item { ProPanel(p){Text("Bu kapsamda karşılaştırılabilir deneme yok.",color=p.ink);Button(onClick=onAdd){Text("Deneme ekle")}} }
+                else {
+                    val history=d.history
+                    val unit=if(category=="Branş")"%" else "net"
+                    val last=history.last()
+                    val v=ProAnalysisModel.value(last)
+                    val delta=history.dropLast(1).lastOrNull()?.let { v-ProAnalysisModel.value(it) }
+                    when(page) {
+                        0 -> {
+                            item { ProPair(wide,p,{ProPanel(p){ProTitle("SON DENEME",p);Text(fmt(v)+" "+unit,color=p.ink,fontSize=42.sp,fontWeight=FontWeight.Bold,letterSpacing=(-1).sp);Text(last.name,color=p.muted,maxLines=2);Text(signed(delta)+(if(delta==null)"" else if(unit=="%")" yp" else " net"),color=if(delta==null)p.muted else if(delta>=0)p.gain else p.loss,fontSize=16.sp,fontWeight=FontWeight.SemiBold);TextButton(onClick={onExam(last)}){Text("Denemeyi aç")}}},{
+                                ProPanel(p){ProTitle("PERFORMANS",p);ProMetric("Ortalama",fmt(history.map{ProAnalysisModel.value(it)}.average())+" "+unit,p);ProMetric("Medyan net oranı",fmt(d.profile.medianRate)+"%",p);ProMetric("Doğruluk",fmt(d.profile.accuracy)+"%",p);Text(history.size.toString()+" kayıt · gerçek veriler",color=p.muted,fontSize=11.sp)}
+                            }) }
+                            item { ProPanel(p){ProHeading("Gelişim eğrisi","Noktaya dokunarak deneme ayrıntısını incele.",p);ProTrend(history,p,reduceMotion,onExam)} }
+                            item { ProPair(wide,p,{ProPanel(p){ProHeading("Ders performansı","Son deneme · net / soru",p);if(last.parts.isEmpty())Text("Ders dökümü yok.",color=p.muted);last.parts.forEach{part->ProBar(part.title,part.net/part.questions.coerceAtLeast(1),fmt(part.net)+" / "+part.questions,p,p.ink,reduceMotion)}}},{
+                                ProPanel(p){ProHeading("Net kaybı","Ortalama · yanlış × 1,25 + boş",p);Text(fmt(d.report.totalLoss/d.report.examCount.coerceAtLeast(1))+" net",color=p.loss,fontSize=32.sp,fontWeight=FontWeight.Bold);LossWaterfall(d,p,reduceMotion);Text("Teorik fark; beklenen net artışı değildir.",color=p.muted,fontSize=11.sp)}
+                            }) }
+                            item { ProPair(wide,p,{ProPanel(p){ProHeading("Öncelikli çalışma alanları","Gözlenen tekrar ve kayıp",p);val rows=d.report.recurring.ifEmpty{d.report.topics.filter{it.loss>0}}.take(4);if(rows.isEmpty())Text("Doğrulanmış konu kaybı yok.",color=p.muted);rows.forEach{topic->ProTopicRow(topic,p,history,onExam)}}},{
+                                ProPanel(p){ProHeading("Ders kayıpları","Seçili kayıtların toplamı",p);d.report.lessons.take(6).forEach{lesson->ProBar(lesson.title,lesson.loss/d.report.totalLoss.coerceAtLeast(1.0),fmt(lesson.loss)+" net",p,p.loss,reduceMotion)};if(d.report.unknownLessonLoss>0)Text("Dersi bilinmeyen: "+fmt(d.report.unknownLessonLoss),color=p.amber)}
+                            }) }
+                        }
+                        1 -> {
+                            item { ProPair(wide,p,{ProPanel(p){ProHeading("Net kazanım senaryosu","Yalnızca kanıtlanmış konu kayıpları",p);var pct by rememberSaveable{mutableIntStateOf(50)};Text("+"+fmt(ProAnalysisModel.scenario(d.report,pct))+" net",fontSize=38.sp,fontWeight=FontWeight.Bold,color=p.gain);Slider(value=pct.toFloat(),onValueChange={pct=it.roundToInt()},valueRange=0f..100f,steps=3);Text("%"+pct+" kayıp kapanırsa · senaryo, tahmin değil",color=p.muted,fontSize=12.sp);Text("Etiket kapsamı: "+fmt(ProAnalysisModel.taggedLoss(d.report)/d.report.totalLoss.coerceAtLeast(1.0)*100)+"%",color=p.muted)}},{
+                                ProPanel(p){ProHeading("Güçlü konular","En az 2 deneme / 5 doğrulanmış soru",p);val strong=d.report.strengths.take(5);if(strong.isEmpty())Text("Yeterli doğrulanmış başarı verisi yok.",color=p.muted);strong.forEach{ProTopicRow(it,p,history,onExam)}}}) }
+                            item { ProPanel(p){ProHeading("Konu ısı haritası","Son 10 deneme · boş hücre = veri yok",p);HeatMap(d.report,history.takeLast(10),p,onExam)} }
+                            item { ProPanel(p){ProHeading("Kronik hatalar","Deneme kanıtlarına dokunarak incele.",p);if(d.report.recurring.isEmpty())Text("Tekrar eden doğrulanmış konu yok.",color=p.muted);d.report.recurring.take(15).forEach{ProTopicRow(it,p,history,onExam)}} }
+                            item { ProPanel(p){ProHeading("Hata nedenleri","Yalnızca kaydedilmiş nedenler",p);if(d.topics.reasons.isEmpty())Text("Hata nedeni kaydı yok.",color=p.muted);val total=d.topics.reasons.sumOf{it.count};d.topics.reasons.forEach{ProBar(it.reason,it.count.toDouble()/total.coerceAtLeast(1),it.count.toString()+" soru",p,p.amber,reduceMotion)}} }
+                        }
+                        2 -> {
+                            item { ProPanel(p){ProHeading("İki deneme karşılaştır","Aynı sınav türü ve alan · branşta normalize oran",p);ComparePanel(history,p,onExam)} }
+                            item { ProPanel(p){ProHeading("Yayınevi karşılaştırması","Gözlenen ortalama / örneklem · zorluk sıralaması değildir",p);BucketRows(ProAnalysisModel.buckets(history){it.publisher},p,unit)} }
+                        }
+                        else -> {
+                            item { ProPair(wide,p,{ProPanel(p){ProHeading("İstatistik laboratuvarı","Normalize net oranı · yüzde puan",p);val profile=d.profile
+                                ProMetric("Ortalama",fmt(profile.meanRate)+"%",p);ProMetric("Medyan",fmt(profile.medianRate)+"%",p);ProMetric("Standart sapma",fmt(profile.sampleDeviation),p);ProMetric("Eğim / deneme",signed(profile.slopePerExam),p);ProMetric("Alt / üst çeyrek",fmt(profile.lowerQuartile)+" / "+fmt(profile.upperQuartile),p);ProMetric("İşaretleme oranı",fmt(profile.attemptRate)+"%",p);Text("Sapma ≥3, eğim ≥5, çeyrekler ≥4 deneme. — = veri yetersiz.",color=p.muted,fontSize=11.sp)}},{
+                                ProPanel(p){ProHeading("Süre & net ilişkisi","Soru başına saniye · normalize net",p);ProMetric("Korelasyon",fmt(d.profile.timeCorrelation),p);Text(d.profile.timedCount.toString()+" süreli deneme · en az 8 değişken gözlem gerekir.",color=p.muted,fontSize=11.sp);TimingPlot(d.profile.timedObservations,p);Text("Korelasyon nedensellik göstermez.",color=p.muted,fontSize=11.sp)}
+                            }) }
+                            item { ProPair(wide,p,{ProPanel(p){ProHeading("Zorluk bağlamı","Kendi işaretlediğin zorluk düzeyi",p);BucketRows(ProAnalysisModel.buckets(history){it.difficulty},p,unit)}},{ProPanel(p){ProHeading("Ruh hali bağlamı","Tanı değil, kayıtlı performans",p);BucketRows(ProAnalysisModel.buckets(history){it.mood},p,unit)}}) }
+                            item { ProPanel(p){ProHeading("Kanıta dayalı çalışma rehberi","Cihaz içi kurallar · yapay zekâ tahmini değildir",p);val top=d.report.recurring.firstOrNull()?:d.report.topics.firstOrNull{it.loss>0};if(top!=null){Text(top.lesson+" · "+top.topic,color=p.ink,fontSize=19.sp,fontWeight=FontWeight.Bold);Text(top.affectedExams.toString()+" denemede gözlenen "+fmt(top.loss)+" net kaybı. Önce kayıtlı yanlış ve boş soruları tekrar incele.",color=p.muted);ProTopicRow(top,p,history,onExam)}else Text("Konu kanıtı ekledikçe çalışma önerileri oluşur.",color=p.muted);Text("Süre, zorluk ve konu kayıtlarının eksikliği sonuçları sınırlar.",color=p.muted,fontSize=12.sp)} }
+                        }
+                    }
+                }
+                item { Text("Hesaplamalar kayıtlı ve geçerli denemelere dayanır. Eksik veri başarı sayılmaz.",fontSize=11.sp,color=p.muted) }
+            }
+        }
+    }
+}
+@Composable private fun ProPanel(p:ProPalette,content:@Composable ColumnScope.()->Unit) {
+    Surface(Modifier.fillMaxWidth(),shape=RoundedCornerShape(20.dp),color=p.panel,contentColor=p.ink,border=androidx.compose.foundation.BorderStroke(1.dp,p.line)) {
+        Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(9.dp),content=content)
+    }
+}
+@Composable private fun ProPair(wide:Boolean,p:ProPalette,a:@Composable ()->Unit,b:@Composable ()->Unit) {
+    if(wide) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(16.dp),verticalAlignment=Alignment.Top){Column(Modifier.weight(1f)){a()};Column(Modifier.weight(1f)){b()}}
+    else Column(verticalArrangement=Arrangement.spacedBy(16.dp)){a();b()}
+}
+@Composable private fun ProTitle(title:String,p:ProPalette) { Text(title,fontSize=10.sp,fontWeight=FontWeight.SemiBold,letterSpacing=1.6.sp,color=p.muted) }
+@Composable private fun ProHeading(title:String,subtitle:String,p:ProPalette){Text(title,fontSize=20.sp,fontWeight=FontWeight.SemiBold,color=p.ink);Text(subtitle,fontSize=12.sp,color=p.muted)}
+@Composable private fun ProMetric(label:String,value:String,p:ProPalette){Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Text(label,color=p.muted,fontSize=13.sp,modifier=Modifier.weight(1f));Text(value,color=p.ink,fontSize=16.sp,fontWeight=FontWeight.SemiBold)}}
+@Composable private fun ProChip(label:String,active:Boolean,p:ProPalette,onClick:()->Unit){
+    Surface(onClick=onClick,shape=RoundedCornerShape(11.dp),color=if(active)p.ink else p.raised,contentColor=if(active)p.background else p.ink,
+        border=androidx.compose.foundation.BorderStroke(1.dp,if(active)p.ink else p.line)) {
+        Text(label,Modifier.padding(horizontal=14.dp,vertical=11.dp),fontSize=12.sp,fontWeight=if(active)FontWeight.SemiBold else FontWeight.Normal,maxLines=1)
+    }
+}
+@Composable private fun ProTabs(labels:List<String>,selected:Int,p:ProPalette,onSelect:(Int)->Unit,scroll:Boolean=false){
+    Row(Modifier.fillMaxWidth().then(if(scroll)Modifier.horizontalScroll(rememberScrollState()) else Modifier),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        labels.forEachIndexed{i,label->ProChip(label,i==selected,p){onSelect(i)}}
+    }
+}
+@Composable private fun ProBar(label:String,fraction:Double,value:String,p:ProPalette,color:Color,reduceMotion:Boolean) {
+    Row(Modifier.fillMaxWidth()){Text(label,color=p.muted,fontSize=12.sp,modifier=Modifier.weight(1f));Text(value,color=p.ink,fontSize=12.sp,fontWeight=FontWeight.SemiBold)}
+    val progress by animateFloatAsState(fraction.toFloat().coerceIn(0f,1f),if(reduceMotion)snap() else spring(dampingRatio=1f,stiffness=100f),label="proBar")
+    Box(Modifier.fillMaxWidth().height(6.dp).background(p.raised,RoundedCornerShape(4.dp))) { Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(color,RoundedCornerShape(4.dp))) }
+}
+@Composable private fun ProTrend(history:List<ExamRecord>,p:ProPalette,reduceMotion:Boolean,onExam:(ExamRecord)->Unit){
+    val values=remember(history){history.map{ProAnalysisModel.value(it)}}
+    var selected by remember(history){mutableIntStateOf(history.lastIndex)}
+    var drawn by remember(history){mutableStateOf(reduceMotion)}
+    LaunchedEffect(history){drawn=true}
+    val reveal by animateFloatAsState(if(drawn)1f else 0f,if(reduceMotion)snap() else spring(dampingRatio=1f,stiffness=90f),label="proTrend")
+    val low=floor(values.min()-2);val high=ceil(values.max()+2);val range=(high-low).coerceAtLeast(1.0)
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)){Text(fmt(values[selected]),color=p.ink,fontSize=28.sp,fontWeight=FontWeight.Bold);Text(history[selected].name+" · "+LocalData.date(history[selected].examDate),color=p.muted,fontSize=12.sp,maxLines=1,overflow=TextOverflow.Ellipsis)}
+        TextButton(onClick={onExam(history[selected])}){Text("Aç")}
+    }
+    Row(Modifier.fillMaxWidth()) {
+        Column(Modifier.width(44.dp).height(180.dp),verticalArrangement=Arrangement.SpaceBetween){listOf(high,(high+low)/2,low).forEach{Text(fmt(it),color=p.muted,fontSize=10.sp)}}
+        Canvas(Modifier.weight(1f).height(180.dp).testTag("pro_trend").semantics{contentDescription=history.joinToString{it.name+": "+fmt(ProAnalysisModel.value(it))}}.pointerInput(history){detectTapGestures{pos->selected=if(values.size==1)0 else ((pos.x/size.width)*(values.lastIndex)).roundToInt().coerceIn(0,values.lastIndex)}}) {
+            val w=size.width-12.dp.toPx();val h=size.height-12.dp.toPx();val pad=6.dp.toPx()
+            fun x(i:Int)=if(values.size==1)size.width/2 else pad+w*i/values.lastIndex
+            fun y(v:Double)=pad+h*(1-((v-low)/range).toFloat())
+            for(i in 0..4){val yy=pad+h*i/4;drawLine(p.line,Offset(pad,yy),Offset(size.width-pad,yy),strokeWidth=1.dp.toPx())}
+            val coords=values.mapIndexed{i,v->Offset(x(i),y(v))}
+            val area=Path();area.moveTo(coords.first().x,coords.first().y)
+            coords.drop(1).forEach{area.lineTo(it.x,it.y)};area.lineTo(coords.last().x,size.height);area.lineTo(coords.first().x,size.height);area.close()
+            drawPath(area,Brush.verticalGradient(listOf(p.ink.copy(alpha=.13f*reveal),Color.Transparent)))
+            val line=Path();line.moveTo(coords.first().x,coords.first().y);coords.drop(1).forEach{line.lineTo(it.x,it.y)}
+            drawPath(line,p.ink.copy(alpha=reveal),style=Stroke(width=2.4.dp.toPx()))
+            val point=coords[selected];drawLine(p.muted,Offset(point.x,pad),Offset(point.x,size.height-pad),strokeWidth=1.dp.toPx())
+            drawCircle(p.panel,6.dp.toPx(),point);drawCircle(p.ink,4.dp.toPx(),point)
+        }
+    }
+    Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){Text(LocalData.date(history.first().examDate),fontSize=10.sp,color=p.muted);Text(LocalData.date(history.last().examDate),fontSize=10.sp,color=p.muted)}
+    if(history.size==1)Text("Gelişim için en az iki deneme gerekir.",color=p.muted,fontSize=11.sp)
+}
+@Composable private fun LossWaterfall(d:ProData,p:ProPalette,reduceMotion:Boolean){
+    val loss=d.report.totalLoss
+    val tagged=ProAnalysisModel.taggedLoss(d.report)
+    val values=listOf("Yanlış kaybı" to d.profile.wrong*1.25,"Boş kaybı" to d.profile.blank.toDouble(),"Etiketli konu kaybı" to tagged)
+    values.forEachIndexed{i,(name,value)->ProBar(name,value/loss.coerceAtLeast(1.0),fmt(value/d.report.examCount.coerceAtLeast(1)),p,if(i==0)p.loss else if(i==1)p.amber else p.ink,reduceMotion)}
+}
+@Composable private fun ProTopicRow(topic:NetLossTopic,p:ProPalette,history:List<ExamRecord>,onExam:(ExamRecord)->Unit){
+    var expanded by remember(topic.key,topic.topic){mutableStateOf(false)}
+    HorizontalDivider(color=p.line)
+    Row(Modifier.fillMaxWidth().clickable{expanded=!expanded}.padding(vertical=8.dp),verticalAlignment=Alignment.CenterVertically){
+        Column(Modifier.weight(1f)){Text(topic.topic,color=p.ink,fontWeight=FontWeight.SemiBold,fontSize=15.sp);Text(topic.lesson+" · "+if(topic.strong)topic.observedQuestions.toString()+" doğrulanmış soru" else topic.affectedExams.toString()+" deneme · "+topic.wrong+" Y / "+topic.blank+" B",color=p.muted,fontSize=11.sp)}
+        Text(if(topic.strong)topic.observedCorrect.toString()+" D" else fmt(topic.loss)+" net",color=if(topic.strong)p.gain else p.loss,fontWeight=FontWeight.SemiBold,fontSize=15.sp)
+    }
+    if(expanded)topic.evidence.asReversed().forEach{ev->val e=history.firstOrNull{it.id==ev.examId};Row(Modifier.fillMaxWidth().clickable(enabled=e!=null){e?.let(onExam)}.background(p.raised,RoundedCornerShape(10.dp)).padding(10.dp)){Text(ev.examName,Modifier.weight(1f),color=p.ink,fontSize=12.sp);Text(ev.wrong.toString()+" Y / "+ev.blank+" B",color=p.muted,fontSize=12.sp)}}
+}
+@Composable private fun HeatMap(report:NetLossReport,history:List<ExamRecord>,p:ProPalette,onExam:(ExamRecord)->Unit){
+    val topics=report.topics.filter{it.loss>0||it.strong}.take(20)
+    if(topics.isEmpty()){Text("Konu kanıtı yok.",color=p.muted);return}
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+        Column(Modifier.width(145.dp)){Text("Konu",color=p.muted,fontSize=11.sp,modifier=Modifier.height(30.dp));topics.forEach{Text(it.topic,Modifier.height(37.dp).padding(end=8.dp),fontSize=12.sp,color=p.ink,maxLines=2,overflow=TextOverflow.Ellipsis)}}
+        history.forEachIndexed{i,e->
+            Column(Modifier.width(42.dp),horizontalAlignment=Alignment.CenterHorizontally){Text((i+1).toString(),color=p.muted,fontSize=11.sp,modifier=Modifier.height(30.dp));topics.forEach{t->
+                val cell=ProAnalysisModel.heatCells(t,listOf(e)).first()
+                val color=if(!cell.known)p.raised else if((cell.loss?:0.0)>0)p.loss.copy(alpha=(.25+(cell.loss?:0.0)*.12).coerceAtMost(.9).toFloat()) else p.gain.copy(alpha=.55f)
+                Box(Modifier.height(37.dp).width(42.dp).padding(3.dp).background(color,RoundedCornerShape(6.dp)).border(1.dp,p.line,RoundedCornerShape(6.dp)).clickable{onExam(e)}.semantics{contentDescription=t.topic+" / "+e.name+": "+(cell.loss?.let{fmt(it)+" net kayıp"}?:"veri yok")},contentAlignment=Alignment.Center){Text(if(cell.known)fmt(cell.loss) else "—",fontSize=9.sp,color=p.ink)}
+            }}
+        }
+    }
+}
+@Composable private fun ComparePanel(history:List<ExamRecord>,p:ProPalette,onExam:(ExamRecord)->Unit){
+    if(history.size<2){Text("En az iki karşılaştırılabilir deneme gerekli.",color=p.muted);return}
+    var aId by rememberSaveable(history.first().id,history.last().id){mutableLongStateOf(history[history.lastIndex-1].id)}
+    var bId by rememberSaveable(history.first().id,history.last().id){mutableLongStateOf(history.last().id)}
+    val a=history.firstOrNull{it.id==aId}?:history[history.lastIndex-1];val b=history.firstOrNull{it.id==bId}?:history.last()
+    @Composable fun Pick(label:String,e:ExamRecord,other:Long,select:(Long)->Unit){var open by remember{mutableStateOf(false)};Box{OutlinedButton(onClick={open=true}){Text(label+" · "+e.name,maxLines=1,overflow=TextOverflow.Ellipsis)};DropdownMenu(open,{open=false},containerColor=p.panel){history.asReversed().filter{it.id!=other}.forEach{item->DropdownMenuItem(text={Text(item.name+" · "+LocalData.date(item.examDate))},onClick={select(item.id);open=false})}}}}
+    Pick("A",a,b.id){aId=it};Pick("B",b,a.id){bId=it}
+    if(a.id==b.id){Text("Farklı denemeler seç.",color=p.muted);return}
+    Row(Modifier.fillMaxWidth()){Text("Ölçüm",Modifier.weight(1.5f),color=p.muted);Text("A",Modifier.weight(1f),color=p.muted);Text("B",Modifier.weight(1f),color=p.muted);Text("B−A",Modifier.weight(1f),color=p.muted)}
+    ProAnalysisModel.compare(a,b).forEach{row->HorizontalDivider(color=p.line);Row(Modifier.fillMaxWidth().padding(vertical=5.dp)){Text(row.label,Modifier.weight(1.5f),color=p.ink,fontSize=12.sp);Text(fmt(row.a),Modifier.weight(1f),color=p.ink,fontSize=12.sp);Text(fmt(row.b),Modifier.weight(1f),color=p.ink,fontSize=12.sp);Text(signed(row.delta),Modifier.weight(1f),color=p.muted,fontSize=12.sp)}}
+    Row{TextButton(onClick={onExam(a)}){Text("A denemesini aç")};TextButton(onClick={onExam(b)}){Text("B denemesini aç")}}
+}
+@Composable private fun BucketRows(rows:List<ProAnalysisModel.Bucket>,p:ProPalette,unit:String){
+    if(rows.isEmpty())Text("Bu alanda kayıt yok.",color=p.muted)
+    rows.forEach{row->HorizontalDivider(color=p.line);Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(row.label,color=p.ink,fontWeight=FontWeight.Medium);Text(row.count.toString()+" deneme · aralık "+fmt(row.low)+" – "+fmt(row.high),color=p.muted,fontSize=11.sp)};Text(fmt(row.average)+" "+unit,color=p.ink,fontWeight=FontWeight.SemiBold)}}
+}
+@Composable private fun TimingPlot(points:List<TimedObservation>,p:ProPalette){
+    if(points.size<2){Text("Grafik için iki süre kaydı gerekli.",color=p.muted);return}
+    val minX=points.minOf{it.secondsPerQuestion};val maxX=points.maxOf{it.secondsPerQuestion};val minY=points.minOf{it.netRate};val maxY=points.maxOf{it.netRate}
+    var selected by remember(points){mutableIntStateOf(points.lastIndex)}
+    Text(points[selected].label+" · "+fmt(points[selected].secondsPerQuestion)+" sn · "+fmt(points[selected].netRate)+"%",color=p.ink,fontSize=12.sp)
+    fun nx(i:Int)=(points[i].secondsPerQuestion-minX)/maxOf(maxX-minX,1.0)
+    fun ny(i:Int)=(points[i].netRate-minY)/maxOf(maxY-minY,1.0)
+    Canvas(Modifier.fillMaxWidth().height(150.dp).pointerInput(points){detectTapGestures{pos->selected=points.indices.minByOrNull{i->val dx=pos.x-(12.dp.toPx()+nx(i)*(size.width-24.dp.toPx()));val dy=pos.y-(12.dp.toPx()+(1-ny(i))*(size.height-24.dp.toPx()));dx*dx+dy*dy}?:selected}}){
+        val pad=12.dp.toPx();val w=size.width-pad*2;val h=size.height-pad*2
+        for(i in 0..4){drawLine(p.line,Offset(pad,pad+h*i/4),Offset(pad+w,pad+h*i/4));drawLine(p.line,Offset(pad+w*i/4,pad),Offset(pad+w*i/4,pad+h))}
+        points.indices.forEach{i->drawCircle(if(i==selected)p.gain else p.ink.copy(alpha=.65f),if(i==selected)6.dp.toPx() else 4.dp.toPx(),Offset(pad+w*nx(i).toFloat(),pad+h*(1-ny(i)).toFloat()))}
+    }
+    Text(fmt(minX)+" – "+fmt(maxX)+" sn/soru · "+fmt(minY)+" – "+fmt(maxY)+"% net oranı",color=p.muted,fontSize=11.sp)
+}

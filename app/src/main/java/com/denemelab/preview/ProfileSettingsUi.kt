@@ -82,7 +82,8 @@ fun ProfileTopBar(
     onAddExam: () -> Unit,
     onAddQuestion: () -> Unit,
     onProfile: () -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    chrome: ProPalette = ProPalette.of(ProAppearance.LIGHT)
 ) {
     var expanded by remember { mutableStateOf(false) }
     Row(
@@ -100,24 +101,24 @@ fun ProfileTopBar(
         Column(Modifier.weight(1f)) {
             Text(
                 "DenemeLab",
-                color = Ink,
+                color = chrome.ink,
                 fontWeight = FontWeight.Bold,
                 fontSize = 16.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(title, color = Muted, fontSize = 10.sp, maxLines = 1)
+            Text(title, color = chrome.muted, fontSize = 10.sp, maxLines = 1)
         }
         if (showAddExam || showAddQuestion) {
             Surface(
                 onClick = if (showAddExam) onAddExam else onAddQuestion,
                 shape = CircleShape,
-                color = Ink
+                color = chrome.ink
             ) {
                 Icon(
                     Icons.Rounded.Add,
                     "Ekle",
-                    tint = Paper,
+                    tint = chrome.background,
                     modifier = Modifier
                         .padding(9.dp)
                         .size(18.dp)
@@ -136,7 +137,7 @@ fun ProfileTopBar(
                 Spacer(Modifier.width(6.dp))
                 Text(
                     profile.displayName,
-                    color = Ink,
+                    color = chrome.ink,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
@@ -147,16 +148,16 @@ fun ProfileTopBar(
             DropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
-                containerColor = Paper
+                containerColor = chrome.panel
             ) {
                 DropdownMenuItem(
-                    text = { Text("Profilim", color = Ink) },
-                    leadingIcon = { Icon(Icons.Rounded.Person, null, tint = Ink) },
+                    text = { Text("Profilim", color = chrome.ink) },
+                    leadingIcon = { Icon(Icons.Rounded.Person, null, tint = chrome.ink) },
                     onClick = { expanded = false; onProfile() }
                 )
                 DropdownMenuItem(
-                    text = { Text("Ayarlar", color = Ink) },
-                    leadingIcon = { Icon(Icons.Rounded.Settings, null, tint = Ink) },
+                    text = { Text("Ayarlar", color = chrome.ink) },
+                    leadingIcon = { Icon(Icons.Rounded.Settings, null, tint = chrome.ink) },
                     onClick = { expanded = false; onSettings() }
                 )
             }

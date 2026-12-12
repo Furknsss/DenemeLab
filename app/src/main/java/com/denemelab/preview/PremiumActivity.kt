@@ -18,6 +18,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -213,6 +215,7 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
     var target by remember { mutableStateOf(LocalData.loadTarget(context)) }
     var studentProfile by remember { mutableStateOf(LocalData.loadProfile(context)) }
     var reduceMotion by remember { mutableStateOf(LocalData.reduceMotion(context)) }
+    var proAppearance by remember { mutableStateOf(ProPreferences.load(context)) }
     var selectedProgram by remember { mutableStateOf<AtlasProgram?>(null) }
     var showProfileDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
@@ -287,18 +290,24 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
         outline = Line
     )
 
+    val proActive = tab == 2
+    val chrome = if (proActive) ProPalette.of(proAppearance) else ProPalette.of(ProAppearance.LIGHT)
     MaterialTheme(colorScheme = palette) {
-        Box(
+        BoxWithConstraints(
             Modifier
                 .fillMaxSize()
-                .background(Light)
+                .background(if(proActive) chrome.background else Light)
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
-            Column(Modifier.fillMaxSize()) {
+            val wide = maxWidth >= 840.dp
+            Row(Modifier.fillMaxSize()) {
+            if(wide) ProNavigationRail(tab, { tab = it }, chrome)
+            Column(Modifier.weight(1f).fillMaxHeight()) {
                 ProfileTopBar(
                     title = TABS[tab].title,
                     profile = studentProfile,
+                    chrome = chrome,
                     showAddExam = tab == 1,
                     showAddQuestion = false,
                     onAddExam = {
@@ -346,10 +355,12 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
                             onChronometer = { showChronometerDialog = true },
                             onDetail = { openedExam = it }
                         )
-                        2 -> InsightOverview(
+                        2 -> ProAnalysisScreen(
                             exams = exams,
                             category = analysisMode,
                             onCategory = { analysisMode = it },
+                            appearance = proAppearance,
+                            onAppearance = { proAppearance = it; ProPreferences.save(context,it) },
                             onAdd = {
                                 editingExamId = null
                                 pendingPdfUri = null
@@ -442,8 +453,10 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
                     }
                 }
             }
-            FloatingDock(
+            }
+            if(!wide) FloatingDock(
                 selected = tab,
+                chrome = chrome,
                 onSelect = { tab = it },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -690,19 +703,39 @@ private fun DenemeLabLoadedApp(initialExams: List<ExamRecord>) {
 }
 
 @Composable
+private fun ProNavigationRail(selected:Int,onSelect:(Int)->Unit,chrome:ProPalette) {
+    Surface(Modifier.width(92.dp).fillMaxHeight(),color=chrome.panel,border=BorderStroke(1.dp,chrome.line)) {
+        Column(Modifier.padding(horizontal=8.dp,vertical=18.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)) {
+            Text("DL / X",fontSize=13.sp,fontWeight=FontWeight.Bold,color=chrome.ink)
+            Spacer(Modifier.height(14.dp))
+            TABS.forEachIndexed { i,entry ->
+                val active=i==selected
+                Surface(onClick={onSelect(i)},shape=RoundedCornerShape(17.dp),color=if(active)chrome.ink else chrome.panel,modifier=Modifier.fillMaxWidth().semantics{contentDescription=entry.title}) {
+                    Column(Modifier.padding(vertical=13.dp,horizontal=3.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                        Icon(entry.icon,entry.title,tint=if(active)chrome.background else chrome.muted,modifier=Modifier.size(23.dp))
+                        Text(entry.title,color=if(active)chrome.background else chrome.muted,fontSize=9.sp,textAlign=TextAlign.Center,maxLines=2)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun FloatingDock(
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    reduceMotion: Boolean = false
+    reduceMotion: Boolean = false,
+    chrome: ProPalette = ProPalette.of(ProAppearance.LIGHT)
 ) {
     Surface(
         modifier = modifier
             .fillMaxWidth(0.96f)
             .shadow(16.dp, RoundedCornerShape(33.dp)),
         shape = RoundedCornerShape(33.dp),
-        color = Color.White,
-        border = BorderStroke(1.dp, Line)
+        color = chrome.panel,
+        border = BorderStroke(1.dp, chrome.line)
     ) {
         Row(
             modifier = Modifier
@@ -724,13 +757,13 @@ private fun FloatingDock(
                         .size(dimension)
                         .semantics { contentDescription = entry.title },
                     shape = CircleShape,
-                    color = if (active) Ink else Color.White
+                    color = if (active) chrome.ink else chrome.panel
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = entry.icon,
                             contentDescription = entry.title,
-                            tint = if (active) Color.White else Grey,
+                            tint = if (active) chrome.background else chrome.muted,
                             modifier = Modifier.size(if (active) 26.dp else 23.dp)
                         )
                     }
